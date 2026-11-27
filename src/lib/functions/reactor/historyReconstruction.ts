@@ -16,8 +16,6 @@ import {
 import { formatUnits } from "@/lib/utils/amounts";
 
 const NANOERG_DECIMALS = 9;
-/** Tolerance for treating reactor box ERG value as unchanged across transmutations (0.002 ERG). */
-const VALUE_UNCHANGED_TOLERANCE_NANO = 2_000_000n;
 
 export interface ExplorerAsset {
   tokenId: string;
@@ -121,10 +119,6 @@ function bigintArraysEqual(a: readonly bigint[], b: readonly bigint[]): boolean 
     if (a[i] !== b[i]) return false;
   }
   return true;
-}
-
-function absBigInt(v: bigint): bigint {
-  return v < 0n ? -v : v;
 }
 
 /**
@@ -338,7 +332,7 @@ export function classifyTransition(prev: ReactorState, curr: ReactorState): FeeC
     return "fusion";
   }
 
-  if (absBigInt(dValue) <= VALUE_UNCHANGED_TOLERANCE_NANO) {
+  if (dValue === 0n) {
     if (dNeutrons > 0n && dProtons <= 0n) {
       return "transmuteNeutronToProton";
     }
