@@ -11,7 +11,9 @@ import { useGluon } from "@/lib/hooks/useGluon";
 import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHistory";
 import {
   buildHistoricalSnapshots,
+  type ExplorerBox,
   type GluonBoxSnapshot,
+  type OraclePoint,
 } from "@/lib/functions/reactor/historyReconstruction";
 
 export type { GluonBoxSnapshot };
@@ -29,6 +31,10 @@ interface CacheEntry {
   fetchedAt: number;
   snapshots: GluonBoxSnapshot[];
   totalCount: number;
+  boxCount?: number;
+  lastGlobalIndex?: number;
+  reactorBoxes?: ExplorerBox[];
+  oraclePoints?: Array<{ height: number; price: string }>;
 }
 
 function readCache(cacheKey: string): CacheEntry | null {
@@ -77,8 +83,20 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       }
 
       try {
-        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp } =
-          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment);
+        const incrementalSeed =
+          cached?.reactorBoxes && cached?.oraclePoints && cached.boxCount !== undefined
+            ? {
+                reactorBoxes: cached.reactorBoxes,
+                oraclePoints: cached.oraclePoints.map(
+                  (p): OraclePoint => ({ height: p.height, price: BigInt(p.price) })
+                ),
+                boxCount: cached.boxCount,
+                lastGlobalIndex: cached.lastGlobalIndex ?? -1,
+              }
+            : undefined;
+
+        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp, boxCount, lastGlobalIndex } =
+          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
         const built = buildHistoricalSnapshots(
           reactorBoxes,
@@ -100,6 +118,10 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
             fetchedAt: Date.now(),
             snapshots: built,
             totalCount: built.length,
+            boxCount,
+            lastGlobalIndex,
+            reactorBoxes,
+            oraclePoints: oraclePoints.map((p) => ({ height: p.height, price: p.price.toString() })),
           });
         }
       } catch (err: unknown) {

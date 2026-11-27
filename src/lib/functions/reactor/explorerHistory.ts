@@ -120,40 +120,108 @@ export async function fetchLatestBlockHeader(
   };
 }
 
+export interface CachedExplorerHistory {
+  reactorBoxes: ExplorerBox[];
+  oraclePoints: OraclePoint[];
+  boxCount: number;
+  lastGlobalIndex: number;
+}
+
+function mergeReactorBoxes(
+  existing: readonly ExplorerBox[],
+  incoming: readonly ExplorerBox[],
+  lastGlobalIndex: number
+): ExplorerBox[] {
+  if (incoming.length === 0) return [...existing];
+  const seen = new Set(existing.map((b) => b.boxId));
+  const merged = [...existing];
+  for (const box of incoming) {
+    if (seen.has(box.boxId)) continue;
+    if (box.globalIndex !== undefined && box.globalIndex <= lastGlobalIndex) continue;
+    seen.add(box.boxId);
+    merged.push(box);
+  }
+  return merged;
+}
+
+function mergeOraclePoints(
+  existing: readonly OraclePoint[],
+  incoming: readonly OraclePoint[]
+): OraclePoint[] {
+  const byHeight = new Map<number, OraclePoint>();
+  for (const pt of existing) byHeight.set(pt.height, pt);
+  for (const pt of incoming) byHeight.set(pt.height, pt);
+  return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
+}
+
+export function computeLastGlobalIndex(boxes: readonly ExplorerBox[]): number {
+  let maxIdx = -1;
+  for (const b of boxes) {
+    if (b.globalIndex !== undefined && b.globalIndex > maxIdx) {
+      maxIdx = b.globalIndex;
+    }
+  }
+  return maxIdx;
+}
+
 /**
  * Fetches reactor boxes, oracle points, and latest header in parallel for a v3 deployment.
+ * When `cached` is provided, fetches only new reactor boxes after `cached.boxCount` / `lastGlobalIndex`
+ * and new oracle points since the last cached oracle height.
  */
 export async function fetchDeploymentHistoryInputs(
   explorerApiUrl: string,
   deployment: GluonDeployment,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  cached?: CachedExplorerHistory
 ): Promise<{
   reactorBoxes: ExplorerBox[];
   oraclePoints: OraclePoint[];
   latestHeight: number;
   latestTimestamp: number;
+  boxCount: number;
+  lastGlobalIndex: number;
 }> {
-  const [reactorBoxes, header] = await Promise.all([
-    fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn),
+  const startOffset = cached && cached.boxCount > 0 ? cached.boxCount : 0;
+
+  const [newReactorBoxes, header] = await Promise.all([
+    fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn, startOffset),
     fetchLatestBlockHeader(explorerApiUrl, fetchFn),
   ]);
 
-  const firstReactorHeight =
-    reactorBoxes.length > 0
-      ? Math.min(...reactorBoxes.map((b) => getExplorerBoxHeight(b)))
-      : header.height;
-  const minOracleHeight = Math.max(0, firstReactorHeight - ORACLE_EPOCH_BLOCKS);
-  const oraclePoints = await fetchOraclePointsSince(
+  const reactorBoxes =
+    cached && cached.boxCount > 0
+      ? mergeReactorBoxes(cached.reactorBoxes, newReactorBoxes, cached.lastGlobalIndex)
+      : newReactorBoxes;
+
+  const minOracleHeight =
+    cached && cached.oraclePoints.length > 0
+      ? Math.max(0, cached.oraclePoints[cached.oraclePoints.length - 1].height - ORACLE_EPOCH_BLOCKS)
+      : Math.max(
+          0,
+          (reactorBoxes.length > 0
+            ? Math.min(...reactorBoxes.map((b) => getExplorerBoxHeight(b)))
+            : header.height) - ORACLE_EPOCH_BLOCKS
+        );
+
+  const newOraclePoints = await fetchOraclePointsSince(
     explorerApiUrl,
     deployment.oraclePoolNft,
     minOracleHeight,
     fetchFn
   );
 
+  const oraclePoints =
+    cached && cached.oraclePoints.length > 0
+      ? mergeOraclePoints(cached.oraclePoints, newOraclePoints)
+      : newOraclePoints;
+
   return {
     reactorBoxes,
     oraclePoints,
     latestHeight: header.height,
     latestTimestamp: header.timestamp,
+    boxCount: reactorBoxes.length,
+    lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
   };
 }

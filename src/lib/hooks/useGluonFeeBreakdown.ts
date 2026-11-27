@@ -12,6 +12,8 @@ import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHi
 import {
   reconstructHistoryAndFees,
   type CumulativeFeePoint,
+  type ExplorerBox,
+  type OraclePoint,
   type ProtocolEventMarker,
   type TransitionFee,
 } from "@/lib/functions/reactor/historyReconstruction";
@@ -33,6 +35,10 @@ interface CacheEntry {
   points: CumulativeFeePoint[];
   transitions: TransitionFee[];
   markers: ProtocolEventMarker[];
+  boxCount?: number;
+  lastGlobalIndex?: number;
+  reactorBoxes?: ExplorerBox[];
+  oraclePoints?: Array<{ height: number; price: string }>;
 }
 
 function readCache(cacheKey: string): CacheEntry | null {
@@ -84,8 +90,20 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
       }
 
       try {
-        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp } =
-          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment);
+        const incrementalSeed =
+          cached?.reactorBoxes && cached?.oraclePoints && cached.boxCount !== undefined
+            ? {
+                reactorBoxes: cached.reactorBoxes,
+                oraclePoints: cached.oraclePoints.map(
+                  (p): OraclePoint => ({ height: p.height, price: BigInt(p.price) })
+                ),
+                boxCount: cached.boxCount,
+                lastGlobalIndex: cached.lastGlobalIndex ?? -1,
+              }
+            : undefined;
+
+        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp, boxCount, lastGlobalIndex } =
+          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
         const result = reconstructHistoryAndFees(
           reactorBoxes,
@@ -107,6 +125,10 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             ...result,
+            boxCount,
+            lastGlobalIndex,
+            reactorBoxes,
+            oraclePoints: oraclePoints.map((p) => ({ height: p.height, price: p.price.toString() })),
           });
         }
       } catch (err: unknown) {
