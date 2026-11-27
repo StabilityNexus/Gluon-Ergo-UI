@@ -15,6 +15,51 @@ import {
 const PAGE_SIZE = 100;
 const ORACLE_EPOCH_BLOCKS = 36;
 const REORG_SAFETY_OVERLAP = 3;
+const DEFAULT_MAX_TRIES = 4;
+const DEFAULT_BASE_DELAY_MS = 200;
+
+export interface RetryOptions {
+  maxTries?: number;
+  baseDelayMs?: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Fetches a URL with exponential backoff on HTTP 429, 5xx, or network errors.
+ */
+export async function fetchWithRetry(
+  url: string,
+  fetchFn: typeof fetch = fetch,
+  { maxTries = DEFAULT_MAX_TRIES, baseDelayMs = DEFAULT_BASE_DELAY_MS }: RetryOptions = {}
+): Promise<Response> {
+  let lastError: Error | null = null;
+
+  for (let attempt = 0; attempt < maxTries; attempt++) {
+    try {
+      const res = await fetchFn(url);
+      if (res.ok) return res;
+
+      const retryable = res.status === 429 || res.status >= 500;
+      lastError = new Error(`Explorer HTTP ${res.status}`);
+      if (!retryable || attempt === maxTries - 1) {
+        throw lastError;
+      }
+    } catch (err: unknown) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt === maxTries - 1) {
+        throw lastError;
+      }
+    }
+
+    await sleep(baseDelayMs * Math.pow(2, attempt));
+  }
+
+  throw lastError ?? new Error("Explorer fetch failed");
+}
 
 interface ExplorerBoxesResponse {
   items?: ExplorerBox[];
@@ -88,31 +133,59 @@ export function parseExplorerJson<T>(rawText: string): T {
 
 /**
  * Fetches all boxes holding `tokenId` from Ergo Explorer v1 in ascending order.
+ * If pagination fails after at least one page was fetched, returns the partial boxes
+ * with `incomplete: true` and `error` rather than discarding already-fetched pages.
  */
-export async function fetchAllBoxesByToken(
+export async function fetchAllBoxesByTokenPaginated(
   explorerApiUrl: string,
   tokenId: string,
   fetchFn: typeof fetch = fetch,
-  startOffset: number = 0
-): Promise<ExplorerBox[]> {
+  startOffset: number = 0,
+  retryOpts?: RetryOptions
+): Promise<{ boxes: ExplorerBox[]; incomplete: boolean; error?: string }> {
   const base = explorerApiUrl.replace(/\/+$/, "");
   const all: ExplorerBox[] = [];
   let offset = startOffset;
 
   while (true) {
     const url = `${base}/boxes/byTokenId/${tokenId}?limit=${PAGE_SIZE}&offset=${offset}&sortDirection=asc`;
-    const res = await fetchFn(url);
-    if (!res.ok) {
-      throw new Error(`Explorer boxes fetch failed: ${res.status} at offset ${offset}`);
+    try {
+      const res = await fetchWithRetry(url, fetchFn, retryOpts);
+      const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
+      const items = data.items ?? [];
+      all.push(...items);
+      if (items.length < PAGE_SIZE) {
+        return { boxes: all, incomplete: false };
+      }
+      offset += PAGE_SIZE;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : `Explorer boxes fetch failed at offset ${offset}`;
+      if (all.length > 0) {
+        return { boxes: all, incomplete: true, error: message };
+      }
+      throw new Error(message);
     }
-    const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
-    const items = data.items ?? [];
-    all.push(...items);
-    if (items.length < PAGE_SIZE) break;
-    offset += PAGE_SIZE;
   }
+}
 
-  return all;
+/**
+ * Fetches all boxes holding `tokenId` from Ergo Explorer v1 in ascending order.
+ */
+export async function fetchAllBoxesByToken(
+  explorerApiUrl: string,
+  tokenId: string,
+  fetchFn: typeof fetch = fetch,
+  startOffset: number = 0,
+  retryOpts?: RetryOptions
+): Promise<ExplorerBox[]> {
+  const result = await fetchAllBoxesByTokenPaginated(
+    explorerApiUrl,
+    tokenId,
+    fetchFn,
+    startOffset,
+    retryOpts
+  );
+  return result.boxes;
 }
 
 /**
@@ -123,7 +196,8 @@ export async function fetchOraclePointsSince(
   explorerApiUrl: string,
   oraclePoolNft: string,
   minHeight: number,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  retryOpts?: RetryOptions
 ): Promise<OraclePoint[]> {
   const base = explorerApiUrl.replace(/\/+$/, "");
   const byHeight = new Map<number, OraclePoint>();
@@ -132,8 +206,7 @@ export async function fetchOraclePointsSince(
   try {
     while (true) {
       const url = `${base}/boxes/byTokenId/${oraclePoolNft}?limit=${PAGE_SIZE}&offset=${offset}&sortDirection=desc`;
-      const res = await fetchFn(url);
-      if (!res.ok) break;
+      const res = await fetchWithRetry(url, fetchFn, retryOpts);
 
       const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
       const items = data.items ?? [];
@@ -167,13 +240,11 @@ export async function fetchOraclePointsSince(
  */
 export async function fetchLatestBlockHeader(
   explorerApiUrl: string,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  retryOpts?: RetryOptions
 ): Promise<{ height: number; timestamp: number }> {
   const base = explorerApiUrl.replace(/\/+$/, "");
-  const res = await fetchFn(`${base}/blocks/headers?limit=1`);
-  if (!res.ok) {
-    throw new Error(`Explorer headers fetch failed: ${res.status}`);
-  }
+  const res = await fetchWithRetry(`${base}/blocks/headers?limit=1`, fetchFn, retryOpts);
   const data = (await res.json()) as ExplorerHeadersResponse;
   const tip = data.items?.[0];
   return {
@@ -235,7 +306,8 @@ export async function fetchDeploymentHistoryInputs(
   explorerApiUrl: string,
   deployment: GluonDeployment,
   fetchFn: typeof fetch = fetch,
-  cached?: CachedExplorerHistory
+  cached?: CachedExplorerHistory,
+  retryOpts?: RetryOptions
 ): Promise<{
   reactorBoxes: ExplorerBox[];
   oraclePoints: OraclePoint[];
@@ -243,20 +315,28 @@ export async function fetchDeploymentHistoryInputs(
   latestTimestamp: number;
   boxCount: number;
   lastGlobalIndex: number;
+  incomplete: boolean;
+  partialError?: string;
 }> {
   const hasCache = Boolean(cached && cached.boxCount > 0);
   const overlapStart = hasCache && cached ? Math.max(0, cached.boxCount - REORG_SAFETY_OVERLAP) : 0;
   const overlapPrefix = hasCache && cached ? cached.reactorBoxes.slice(0, overlapStart) : [];
   const prefixLastGlobalIndex = computeLastGlobalIndex(overlapPrefix);
 
-  const [newReactorBoxes, header] = await Promise.all([
-    fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn, overlapStart),
-    fetchLatestBlockHeader(explorerApiUrl, fetchFn),
+  const [boxFetch, header] = await Promise.all([
+    fetchAllBoxesByTokenPaginated(
+      explorerApiUrl,
+      deployment.tokens.nft.id,
+      fetchFn,
+      overlapStart,
+      retryOpts
+    ),
+    fetchLatestBlockHeader(explorerApiUrl, fetchFn, retryOpts),
   ]);
 
   const reactorBoxes = hasCache
-    ? mergeReactorBoxes(overlapPrefix, newReactorBoxes, prefixLastGlobalIndex)
-    : newReactorBoxes;
+    ? mergeReactorBoxes(overlapPrefix, boxFetch.boxes, prefixLastGlobalIndex)
+    : boxFetch.boxes;
 
   const minOracleHeight =
     cached && cached.oraclePoints.length > 0
@@ -272,7 +352,8 @@ export async function fetchDeploymentHistoryInputs(
     explorerApiUrl,
     deployment.oraclePoolNft,
     minOracleHeight,
-    fetchFn
+    fetchFn,
+    retryOpts
   );
 
   const oraclePoints =
@@ -287,5 +368,7 @@ export async function fetchDeploymentHistoryInputs(
     latestTimestamp: header.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
+    incomplete: boxFetch.incomplete,
+    partialError: boxFetch.error,
   };
 }

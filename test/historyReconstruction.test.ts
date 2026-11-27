@@ -14,6 +14,7 @@ import {
 } from "@stability-nexus/gluon-ergo-sdk";
 import {
   computeLastGlobalIndex,
+  fetchAllBoxesByTokenPaginated,
   fetchDeploymentHistoryInputs,
   parseExplorerJson,
 } from "@/lib/functions/reactor/explorerHistory";
@@ -413,5 +414,44 @@ describe("B5 historyReconstruction", () => {
     expect(continuity.incomplete).toBe(false);
     expect(continuity.continuous).toHaveLength(2);
     expect(continuity.continuous[0].spentTransactionId).toBe("tx-1");
+  });
+
+  it("retries HTTP 429/5xx and returns partial pages with incomplete=true on mid-pagination failure", async () => {
+    const s0 = makeInitialState();
+    const page1Boxes = Array.from({ length: 100 }, (_, i) =>
+      makeSyntheticExplorerReactorBox(s0, 1_200_000 + i, `tx-${i}`, `box-${i}`, i + 1)
+    );
+
+    // 1. Retries 429 and 503 then succeeds on page 1, then fails 4 times with 502 on page 2
+    let page1Attempts = 0;
+    let page2Attempts = 0;
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("offset=0")) {
+        page1Attempts++;
+        if (page1Attempts === 1) return new Response("rate limited", { status: 429 });
+        if (page1Attempts === 2) return new Response("unavailable", { status: 503 });
+        return new Response(JSON.stringify({ items: page1Boxes }), { status: 200 });
+      }
+      if (url.includes("offset=100")) {
+        page2Attempts++;
+        return new Response("bad gateway", { status: 502 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await fetchAllBoxesByTokenPaginated(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment.tokens.nft.id,
+      mockFetch,
+      0,
+      { maxTries: 4, baseDelayMs: 0 }
+    );
+
+    expect(page1Attempts).toBe(3);
+    expect(page2Attempts).toBe(4);
+    expect(result.incomplete).toBe(true);
+    expect(result.boxes).toHaveLength(100);
+    expect(result.error).toContain("502");
   });
 });

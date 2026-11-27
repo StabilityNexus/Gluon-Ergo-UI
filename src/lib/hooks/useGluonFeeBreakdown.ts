@@ -107,8 +107,16 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
               }
             : undefined;
 
-        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp, boxCount, lastGlobalIndex } =
-          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
+        const {
+          reactorBoxes,
+          oraclePoints,
+          latestHeight,
+          latestTimestamp,
+          boxCount,
+          lastGlobalIndex,
+          incomplete: fetchIncomplete,
+          partialError,
+        } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
         const result = reconstructHistoryAndFees(
           reactorBoxes,
@@ -117,20 +125,22 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           latestHeight,
           latestTimestamp
         );
+        const isIncomplete = result.incomplete || fetchIncomplete;
 
         if (!cancelled) {
           setPoints(result.points);
           setTransitions(result.transitions);
           setMarkers(result.markers);
-          setIncomplete(result.incomplete);
-          setError(null);
+          setIncomplete(isIncomplete);
+          setError(partialError ?? null);
           setLoading(false);
         }
 
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !fetchIncomplete) {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             ...result,
+            incomplete: isIncomplete,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,

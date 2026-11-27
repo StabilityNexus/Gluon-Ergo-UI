@@ -42,7 +42,7 @@ const RANGE_MS: Record<TimeRange, number> = {
 export function ReserveRatioChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
-  const { snapshots, loading, error } = useGluonTransactionHistory();
+  const { snapshots, loading, error, incomplete } = useGluonTransactionHistory();
   const { markers } = useGluonFeeBreakdown();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -88,6 +88,11 @@ export function ReserveRatioChart() {
           {currentRatio !== null && (
             <p className="text-xs text-muted-foreground">
               Current: {currentRatio.toFixed(1)}% (Healthy band: ~102%–200%)
+            </p>
+          )}
+          {incomplete && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Partial history shown{error ? ` (${error})` : ""}
             </p>
           )}
         </div>

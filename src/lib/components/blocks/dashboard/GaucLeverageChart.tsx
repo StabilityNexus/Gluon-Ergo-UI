@@ -38,7 +38,7 @@ const RANGE_MS: Record<TimeRange, number> = {
 export function GaucLeverageChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
-  const { snapshots, loading, error } = useGluonTransactionHistory();
+  const { snapshots, loading, error, incomplete } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -79,6 +79,11 @@ export function GaucLeverageChart() {
           {snapshot && (
             <p className="text-xs text-muted-foreground">
               Current: {snapshot.protonLeverage !== undefined ? `${snapshot.protonLeverage.toFixed(2)}x` : "—"}
+            </p>
+          )}
+          {incomplete && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Partial history shown{error ? ` (${error})` : ""}
             </p>
           )}
         </div>

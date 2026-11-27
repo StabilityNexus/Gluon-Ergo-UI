@@ -40,7 +40,7 @@ const RANGE_MS: Record<TimeRange, number> = {
 export function GaucYieldChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { deployment } = useGluon();
-  const { points, loading, error } = useGluonFeeBreakdown();
+  const { points, loading, error, incomplete } = useGluonFeeBreakdown();
   const { snapshots } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -86,6 +86,11 @@ export function GaucYieldChart() {
             <p className="text-xs text-muted-foreground">
               Cumulative reconstructed fee yield relative to average reserve
             </p>
+            {incomplete && (
+              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                Partial history shown{error ? ` (${error})` : ""}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex rounded-lg bg-muted p-0.5" role="group" aria-label="Yield range">

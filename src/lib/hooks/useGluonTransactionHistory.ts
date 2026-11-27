@@ -100,8 +100,16 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
               }
             : undefined;
 
-        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp, boxCount, lastGlobalIndex } =
-          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
+        const {
+          reactorBoxes,
+          oraclePoints,
+          latestHeight,
+          latestTimestamp,
+          boxCount,
+          lastGlobalIndex,
+          incomplete: fetchIncomplete,
+          partialError,
+        } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
         const built = buildHistoricalSnapshots(
           reactorBoxes,
@@ -110,21 +118,22 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           latestHeight,
           latestTimestamp
         );
+        const isIncomplete = built.incomplete || fetchIncomplete;
 
         if (!cancelled) {
           setSnapshots(built.snapshots);
           setTotalCount(built.snapshots.length);
-          setIncomplete(built.incomplete);
-          setError(null);
+          setIncomplete(isIncomplete);
+          setError(partialError ?? null);
           setLoading(false);
         }
 
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && !fetchIncomplete) {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             snapshots: built.snapshots,
             totalCount: built.snapshots.length,
-            incomplete: built.incomplete,
+            incomplete: isIncomplete,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
