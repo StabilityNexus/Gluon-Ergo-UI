@@ -1,0 +1,127 @@
+/**
+ * @file useGluonFeeBreakdown.ts
+ * @description Reconstructs cumulative v3 Gluon protocol fees and Adjust Peg / Update Treasury
+ * event markers from Ergo Explorer box history using the SDK's pure math functions.
+ * @module lib/hooks
+ */
+
+import { useEffect, useState } from "react";
+import { env } from "@/config/env";
+import { useGluon } from "@/lib/hooks/useGluon";
+import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHistory";
+import {
+  reconstructHistoryAndFees,
+  type CumulativeFeePoint,
+  type ProtocolEventMarker,
+  type TransitionFee,
+} from "@/lib/functions/reactor/historyReconstruction";
+
+export type { CumulativeFeePoint, ProtocolEventMarker, TransitionFee };
+
+export interface UseGluonFeeBreakdownResult {
+  points: CumulativeFeePoint[];
+  transitions: TransitionFee[];
+  markers: ProtocolEventMarker[];
+  loading: boolean;
+  error: string | null;
+}
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
+interface CacheEntry {
+  fetchedAt: number;
+  points: CumulativeFeePoint[];
+  transitions: TransitionFee[];
+  markers: ProtocolEventMarker[];
+}
+
+function readCache(cacheKey: string): CacheEntry | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    if (!raw) return null;
+    return JSON.parse(raw) as CacheEntry;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(cacheKey: string, entry: CacheEntry): void {
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify(entry));
+  } catch {
+    /* storage unavailable or full */
+  }
+}
+
+export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
+  const { deployment } = useGluon();
+  const [points, setPoints] = useState<CumulativeFeePoint[]>([]);
+  const [transitions, setTransitions] = useState<TransitionFee[]>([]);
+  const [markers, setMarkers] = useState<ProtocolEventMarker[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cacheKey = `gluon_fee_breakdown_v10:${deployment.name}`;
+
+    async function load() {
+      const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
+      if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+        if (!cancelled) {
+          setPoints(cached.points);
+          setTransitions(cached.transitions);
+          setMarkers(cached.markers);
+          setLoading(false);
+        }
+        return;
+      }
+
+      if (cached && !cancelled) {
+        setPoints(cached.points);
+        setTransitions(cached.transitions);
+        setMarkers(cached.markers);
+      }
+
+      try {
+        const { reactorBoxes, oraclePoints, latestHeight, latestTimestamp } =
+          await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment);
+
+        const result = reconstructHistoryAndFees(
+          reactorBoxes,
+          oraclePoints,
+          deployment,
+          latestHeight,
+          latestTimestamp
+        );
+
+        if (!cancelled) {
+          setPoints(result.points);
+          setTransitions(result.transitions);
+          setMarkers(result.markers);
+          setError(null);
+          setLoading(false);
+        }
+
+        if (typeof window !== "undefined") {
+          writeCache(cacheKey, {
+            fetchedAt: Date.now(),
+            ...result,
+          });
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to reconstruct protocol fees");
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [deployment]);
+
+  return { points, transitions, markers, loading, error };
+}

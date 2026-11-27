@@ -10,6 +10,10 @@ import PageLayout from "../layout";
 import { GluonStats } from "@/lib/components/blocks/dashboard/GluonStats";
 import { ProtonAPYBadge } from "@/lib/components/blocks/dashboard/ProtonAPYBadge";
 import { GluonExplainer } from "@/lib/components/blocks/dashboard/GluonExplainer";
+import { ReserveRatioChart } from "@/lib/components/blocks/dashboard/ReserveRatioChart";
+import { GaucYieldChart } from "@/lib/components/blocks/dashboard/GaucYieldChart";
+import { CumulativeFeesChart } from "@/lib/components/blocks/dashboard/CumulativeFeesChart";
+import { GaucLeverageChart } from "@/lib/components/blocks/dashboard/GaucLeverageChart";
 import { ReactorHealth } from "@/lib/components/blockchain/reactor/ReactorHealth";
 import { SEO } from "@/lib/components/layout/SEO";
 import { tokenConfig } from "@/config/tokenConfig";
@@ -44,6 +48,11 @@ export default function ReactorDashboard() {
             <GluonStats />
             <ProtonAPYBadge />
           </div>
+
+          <ReserveRatioChart />
+          <GaucYieldChart />
+          <CumulativeFeesChart />
+          <GaucLeverageChart />
 
           <GluonExplainer />
         </motion.div>
