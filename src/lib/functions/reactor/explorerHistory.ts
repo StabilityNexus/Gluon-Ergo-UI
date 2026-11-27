@@ -25,16 +25,65 @@ interface ExplorerHeadersResponse {
   items?: Array<{ height?: number; timestamp?: number }>;
 }
 
+const BIGINT_JSON_KEYS = new Set(["value", "amount"]);
+
 /**
  * Parses Ergo Explorer JSON losslessly by quoting integer `value` and `amount` fields
- * before JSON.parse so amounts > 2^53 (Number.MAX_SAFE_INTEGER) do not lose precision.
+ * (which can exceed 2^53 in nanoERG / token base units) before JSON.parse.
+ * Uses a string-aware scanner so `"amount": 123` inside string values and decimal/exponent
+ * numbers are never modified.
  */
 export function parseExplorerJson<T>(rawText: string): T {
-  const quoted = rawText.replace(
-    /"(value|amount)"\s*:\s*(-?\d+)(?=[,\s}\]])/g,
-    '"$1":"$2"'
-  );
-  return JSON.parse(quoted) as T;
+  let out = "";
+  let i = 0;
+  const n = rawText.length;
+
+  while (i < n) {
+    const ch = rawText[i];
+    if (ch !== '"') {
+      out += ch;
+      i++;
+      continue;
+    }
+
+    // Read complete JSON string literal (handling escapes)
+    const strStart = i;
+    i++;
+    let escaped = false;
+    while (i < n) {
+      const c = rawText[i];
+      if (escaped) {
+        escaped = false;
+      } else if (c === "\\") {
+        escaped = true;
+      } else if (c === '"') {
+        i++;
+        break;
+      }
+      i++;
+    }
+    const strToken = rawText.slice(strStart, i);
+    out += strToken;
+
+    const keyName = strToken.slice(1, -1);
+    if (!BIGINT_JSON_KEYS.has(keyName)) continue;
+
+    // Look ahead for ':' after optional whitespace
+    let j = i;
+    while (j < n && /\s/.test(rawText[j])) j++;
+    if (rawText[j] !== ":") continue;
+    j++;
+    while (j < n && /\s/.test(rawText[j])) j++;
+
+    // Match integer literal only (not followed by '.', 'e', or 'E')
+    const numMatch = rawText.slice(j).match(/^-?\d+(?![.eE\d])/);
+    if (!numMatch) continue;
+
+    out += rawText.slice(i, j) + `"${numMatch[0]}"`;
+    i = j + numMatch[0].length;
+  }
+
+  return JSON.parse(out) as T;
 }
 
 /**

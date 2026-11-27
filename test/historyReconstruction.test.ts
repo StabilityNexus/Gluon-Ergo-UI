@@ -150,6 +150,32 @@ describe("B5 historyReconstruction", () => {
     expect(roundTripped.state.neutrons).toBe(hugeAmount);
   });
 
+  it("parseExplorerJson leaves string contents and decimals untouched while preserving > 2^53 integers", () => {
+    const raw = `{
+      "name": "Token with \\"amount\\": 123 and \\"value\\": 456",
+      "decimalAmount": 12.34,
+      "amount": 12.5,
+      "sci": 1e5,
+      "value": 9007199254740999,
+      "assets": [{"tokenId": "abc", "amount": 1000000000000000123}]
+    }`;
+    const parsed = parseExplorerJson<{
+      name: string;
+      decimalAmount: number;
+      amount: number;
+      sci: number;
+      value: string;
+      assets: Array<{ tokenId: string; amount: string }>;
+    }>(raw);
+
+    expect(parsed.name).toBe('Token with "amount": 123 and "value": 456');
+    expect(parsed.decimalAmount).toBe(12.34);
+    expect(parsed.amount).toBe(12.5);
+    expect(parsed.sci).toBe(100000);
+    expect(parsed.value).toBe("9007199254740999");
+    expect(parsed.assets[0].amount).toBe("1000000000000000123");
+  });
+
   it("decodes oracle box and matches nearest oracle price by height", () => {
     const oracleBox: ExplorerBox = {
       boxId: "oracle-1",
