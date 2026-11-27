@@ -50,19 +50,19 @@ function makeSyntheticExplorerReactorBox(
     syntheticGoldDeployment.tokens.proton,
   ];
 
-  return {
+  const rawObj = {
     boxId,
     transactionId: txId,
     creationHeight: height,
     settlementHeight: height,
     globalIndex,
     spentTransactionId,
-    value: Number(state.value),
+    value: "__VALUE__",
     ergoTree: syntheticGoldDeployment.ergoTree,
     assets: assets.map((a, index) => ({
       tokenId: a.tokenId,
       index,
-      amount: Number(a.amount),
+      amount: `__AMOUNT_${index}__`,
       name: tokenMeta[index]?.name ?? null,
       decimals: tokenMeta[index]?.decimals ?? 0,
       type: "EIP-004",
@@ -76,6 +76,12 @@ function makeSyntheticExplorerReactorBox(
       R9: { serializedValue: regs.R9, sigmaType: "(Long, Long)", renderedValue: `[${state.lastBucketBlock}, ${state.pegFactor}]` },
     },
   };
+
+  let rawJson = JSON.stringify(rawObj).replace('"__VALUE__"', state.value.toString());
+  assets.forEach((a, index) => {
+    rawJson = rawJson.replace(`"__AMOUNT_${index}__"`, a.amount.toString());
+  });
+  return parseExplorerJson<ExplorerBox>(rawJson);
 }
 
 function makeInitialState(): ReactorState {
@@ -217,14 +223,60 @@ describe("B5 historyReconstruction", () => {
       "updateTreasury",
     ]);
 
-    // Fission & Fusion have positive dev/dilution fees, zero oracle fee
-    expect(transitions[0].devFeeErg).toBeGreaterThan(0);
-    expect(transitions[0].dilutionValueErg).toBeGreaterThan(0);
+    // Independent hand-calculated fees:
+    // Fission 100 ERG at devFeeRepaid=0 / maxDevFee=100 ERG:
+    //   dev = 100 * 0.005 = 0.5 ERG; dilution = 100 * 0.001 = 0.1 ERG; oracle = 0
+    expect(transitions[0].devFeeErg).toBeCloseTo(0.5, 9);
+    expect(transitions[0].dilutionValueErg).toBeCloseTo(0.1, 9);
     expect(transitions[0].oracleFeeErg).toBe(0);
+    expect(transitions[0].totalFeeErg).toBeCloseTo(0.6, 9);
 
-    expect(transitions[1].devFeeErg).toBeGreaterThan(0);
-    expect(transitions[1].dilutionValueErg).toBeGreaterThan(0);
+    // Fusion 50 ERG at devFeeRepaid=0.5 ERG / maxDevFee=100 ERG:
+    //   dev = 50 * 0.005 * (99.5 / 100) = 0.24875 ERG
+    //   dilution = 50 * (0.005 / 0.995) = 0.251256281 ERG; oracle = 0
+    expect(transitions[1].devFeeErg).toBeCloseTo(0.24875, 9);
+    expect(transitions[1].dilutionValueErg).toBeCloseTo(0.251256281, 9);
     expect(transitions[1].oracleFeeErg).toBe(0);
+    expect(transitions[1].totalFeeErg).toBeCloseTo(0.500006281, 9);
+
+    // Replay check: applying math.fission/fusion/betaDecayPlus/betaDecayMinus to prev state
+    // with box delta and chosen oracle price reproduces each decoded box's exact state.
+    const decoded = boxes.map((b) => decodeExplorerReactorBox(b, syntheticGoldDeployment)!);
+    const replayFission = math.fission(
+      decoded[0].state,
+      minFee,
+      decoded[1].state.value - decoded[0].state.value,
+      false
+    ).next;
+    expect(replayFission).toEqual(decoded[1].state);
+
+    const replayFusion = math.fusion(
+      decoded[1].state,
+      minFee,
+      decoded[1].state.value - decoded[2].state.value,
+      false
+    ).next;
+    expect(replayFusion).toEqual(decoded[2].state);
+
+    const replayBetaPlus = math.betaDecayPlus(
+      decoded[2].state,
+      minFee,
+      findNearestOraclePrice(oraclePoints, decoded[3].height),
+      decoded[3].state.protons - decoded[2].state.protons,
+      decoded[3].height,
+      false
+    ).next;
+    expect(replayBetaPlus).toEqual(decoded[3].state);
+
+    const replayBetaMinus = math.betaDecayMinus(
+      decoded[3].state,
+      minFee,
+      findNearestOraclePrice(oraclePoints, decoded[4].height),
+      decoded[4].state.neutrons - decoded[3].state.neutrons,
+      decoded[4].height,
+      false
+    ).next;
+    expect(replayBetaMinus).toEqual(decoded[4].state);
 
     // Transmutations have oracle fee and isEstimate = true
     expect(transitions[2].oracleFeeErg).toBeGreaterThan(0);

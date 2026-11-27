@@ -433,13 +433,12 @@ export function reconstructTransitionFee(
   if (category === "fission") {
     const ergAdded = curr.state.value - prev.state.value;
     if (ergAdded > 0n) {
-      // Reserve dilution from fission fee phi_fission
-      dilutionNano = (ergAdded * (math.ONE - math.PHI_FISSION)) / math.ONE;
+      dilutionNano = (ergAdded * math.PHI_FISSION) / math.ONE;
     }
   } else if (category === "fusion") {
     const ergRemoved = prev.state.value - curr.state.value;
     if (ergRemoved > 0n) {
-      dilutionNano = (ergRemoved * (math.ONE - math.PHI_FUSION)) / math.ONE;
+      dilutionNano = (ergRemoved * math.PHI_FUSION) / (math.ONE - math.PHI_FUSION);
     }
   } else if (category === "transmuteProtonToNeutron") {
     const protonsIn = curr.state.protons - prev.state.protons;
@@ -454,10 +453,11 @@ export function reconstructTransitionFee(
       );
       oracleFeeNano = result.fees.oracle;
       const principal = math.valueOfProtons(snap, protonsIn);
-      const volumeBefore = prev.state.volumePlus.reduce((acc, v) => acc + v, 0n);
-      const phi = math.PHI_0 - (volumeBefore * math.PHI_1) / math.ONE;
-      const effectivePhi = phi > 0n ? phi : 0n;
-      dilutionNano = (principal * effectivePhi) / math.ONE;
+      const plusSum = result.next.volumePlus.reduce((acc, v) => acc + v, 0n);
+      const minusSum = result.next.volumeMinus.reduce((acc, v) => acc + v, 0n);
+      const netVolume = minusSum > plusSum ? 0n : plusSum - minusSum;
+      const varPhiBeta = math.PHI_0 + (math.PHI_1 * netVolume) / snap.reserve;
+      dilutionNano = (principal * varPhiBeta) / math.ONE;
       isEstimate = true;
     }
   } else if (category === "transmuteNeutronToProton") {
@@ -473,10 +473,11 @@ export function reconstructTransitionFee(
       );
       oracleFeeNano = result.fees.oracle;
       const principal = math.valueOfNeutrons(snap, neutronsIn);
-      const volumeBefore = prev.state.volumeMinus.reduce((acc, v) => acc + v, 0n);
-      const phi = math.PHI_0 - (volumeBefore * math.PHI_1) / math.ONE;
-      const effectivePhi = phi > 0n ? phi : 0n;
-      dilutionNano = (principal * effectivePhi) / math.ONE;
+      const plusSum = result.next.volumePlus.reduce((acc, v) => acc + v, 0n);
+      const minusSum = result.next.volumeMinus.reduce((acc, v) => acc + v, 0n);
+      const netVolume = plusSum > minusSum ? 0n : minusSum - plusSum;
+      const varPhiBeta = math.PHI_0 + (math.PHI_1 * netVolume) / snap.reserve;
+      dilutionNano = (principal * varPhiBeta) / math.ONE;
       isEstimate = true;
     }
   }
