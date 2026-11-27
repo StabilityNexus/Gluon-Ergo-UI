@@ -109,8 +109,10 @@ describe("B5 historyReconstruction", () => {
     expect(decoded).not.toBeNull();
     expect(decoded?.price).toBeGreaterThan(0n);
 
+    expect(findNearestOraclePrice(oraclePoints, 1_199_999)).toBe(0n);
     expect(findNearestOraclePrice(oraclePoints, 1_200_010)).toBe(1_500_000_000_000n);
-    expect(findNearestOraclePrice(oraclePoints, 1_200_045)).toBe(1_520_000_000_000n);
+    expect(findNearestOraclePrice(oraclePoints, 1_200_045)).toBe(1_500_000_000_000n);
+    expect(findNearestOraclePrice(oraclePoints, 1_200_050)).toBe(1_520_000_000_000n);
     expect(findNearestOraclePrice([], 1_200_010)).toBe(0n);
   });
 

@@ -33,6 +33,8 @@ export interface ExplorerBox {
   transactionId: string;
   blockId?: string;
   creationHeight: number;
+  settlementHeight?: number;
+  globalIndex?: number;
   value: number | string;
   ergoTree?: string;
   assets: ExplorerAsset[];
@@ -150,6 +152,10 @@ export function adaptExplorerBox(box: ExplorerBox): Box<Amount> {
   };
 }
 
+export function getExplorerBoxHeight(box: Pick<ExplorerBox, "creationHeight" | "settlementHeight">): number {
+  return box.settlementHeight ?? box.creationHeight;
+}
+
 /**
  * Decodes an Explorer reactor box using the SDK's readReactor(box, deployment).
  * Returns null if the box lacks required registers or fails v3 decoding.
@@ -164,7 +170,7 @@ export function decodeExplorerReactorBox(
     return {
       boxId: box.boxId,
       txId: box.transactionId,
-      height: box.creationHeight,
+      height: getExplorerBoxHeight(box),
       state,
     };
   } catch {
@@ -180,14 +186,15 @@ export function decodeExplorerOraclePoint(box: ExplorerBox): OraclePoint | null 
     const adapted = adaptExplorerBox(box);
     const price = oraclePrice(adapted);
     if (price <= 0n) return null;
-    return { height: box.creationHeight, price };
+    return { height: getExplorerBoxHeight(box), price };
   } catch {
     return null;
   }
 }
 
 /**
- * Binary-searches sorted oracle points for the price nearest to `targetHeight`.
+ * Binary-searches sorted oracle points for the latest oracle box whose
+ * settlementHeight <= targetHeight. Returns 0n if none exists at or before targetHeight.
  */
 export function findNearestOraclePrice(
   oraclePoints: readonly OraclePoint[],
@@ -197,25 +204,19 @@ export function findNearestOraclePrice(
 
   let lo = 0;
   let hi = oraclePoints.length - 1;
+  let best = -1;
 
-  while (lo < hi) {
+  while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (oraclePoints[mid].height < targetHeight) {
+    if (oraclePoints[mid].height <= targetHeight) {
+      best = mid;
       lo = mid + 1;
     } else {
-      hi = mid;
+      hi = mid - 1;
     }
   }
 
-  if (lo > 0) {
-    const prevDiff = Math.abs(oraclePoints[lo - 1].height - targetHeight);
-    const currDiff = Math.abs(oraclePoints[lo].height - targetHeight);
-    if (prevDiff <= currDiff) {
-      return oraclePoints[lo - 1].price;
-    }
-  }
-
-  return oraclePoints[lo].price;
+  return best >= 0 ? oraclePoints[best].price : 0n;
 }
 
 /**

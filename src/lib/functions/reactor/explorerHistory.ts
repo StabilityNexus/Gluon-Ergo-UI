@@ -7,12 +7,14 @@
 import type { GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
 import {
   decodeExplorerOraclePoint,
+  getExplorerBoxHeight,
   type ExplorerBox,
   type OraclePoint,
 } from "./historyReconstruction";
 
 const PAGE_SIZE = 100;
 const MAX_BOXES = 10_000;
+const ORACLE_EPOCH_BLOCKS = 36;
 
 interface ExplorerBoxesResponse {
   items?: ExplorerBox[];
@@ -52,56 +54,49 @@ export async function fetchAllBoxesByToken(
 }
 
 /**
- * Fetches spanning oracle price points across the oracle pool NFT's history.
+ * Fetches all oracle-pool boxes with settlementHeight >= minHeight,
+ * paging from newest to oldest until minHeight is passed.
  */
-export async function fetchSpanningOraclePoints(
+export async function fetchOraclePointsSince(
   explorerApiUrl: string,
   oraclePoolNft: string,
+  minHeight: number,
   fetchFn: typeof fetch = fetch
 ): Promise<OraclePoint[]> {
   const base = explorerApiUrl.replace(/\/+$/, "");
+  const byHeight = new Map<number, OraclePoint>();
+  let offset = 0;
+
   try {
-    const initRes = await fetchFn(`${base}/boxes/byTokenId/${oraclePoolNft}?limit=1`);
-    if (!initRes.ok) return [];
-    const initData = (await initRes.json()) as ExplorerBoxesResponse;
-    const total = initData.total ?? 0;
-    if (total === 0) return [];
+    while (true) {
+      const url = `${base}/boxes/byTokenId/${oraclePoolNft}?limit=${PAGE_SIZE}&offset=${offset}&sortDirection=desc`;
+      const res = await fetchFn(url);
+      if (!res.ok) break;
 
-    const sampleCount = Math.min(35, Math.ceil(total / PAGE_SIZE));
-    const step = total <= PAGE_SIZE ? 0 : Math.floor((total - PAGE_SIZE) / Math.max(1, sampleCount - 1));
-    const offsets: number[] = [];
-    for (let i = 0; i < sampleCount; i++) {
-      offsets.push(i * step);
-    }
+      const data = (await res.json()) as ExplorerBoxesResponse;
+      const items = data.items ?? [];
+      if (items.length === 0) break;
 
-    const pages = await Promise.all(
-      offsets.map(async (offset) => {
-        try {
-          const res = await fetchFn(
-            `${base}/boxes/byTokenId/${oraclePoolNft}?limit=${PAGE_SIZE}&offset=${offset}`
-          );
-          if (!res.ok) return [] as ExplorerBox[];
-          const data = (await res.json()) as ExplorerBoxesResponse;
-          return data.items ?? [];
-        } catch {
-          return [] as ExplorerBox[];
+      let passedMinHeight = false;
+      for (const box of items) {
+        const h = getExplorerBoxHeight(box);
+        if (h < minHeight) {
+          passedMinHeight = true;
+          continue;
         }
-      })
-    );
-
-    const byHeight = new Map<number, OraclePoint>();
-    for (const page of pages) {
-      for (const box of page) {
         const pt = decodeExplorerOraclePoint(box);
         if (pt && !byHeight.has(pt.height)) {
           byHeight.set(pt.height, pt);
         }
       }
+
+      if (passedMinHeight || items.length < PAGE_SIZE) break;
+      offset += PAGE_SIZE;
     }
 
     return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
   } catch {
-    return [];
+    return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
   }
 }
 
@@ -138,11 +133,22 @@ export async function fetchDeploymentHistoryInputs(
   latestHeight: number;
   latestTimestamp: number;
 }> {
-  const [reactorBoxes, header, oraclePoints] = await Promise.all([
+  const [reactorBoxes, header] = await Promise.all([
     fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn),
     fetchLatestBlockHeader(explorerApiUrl, fetchFn),
-    fetchSpanningOraclePoints(explorerApiUrl, deployment.oraclePoolNft, fetchFn),
   ]);
+
+  const firstReactorHeight =
+    reactorBoxes.length > 0
+      ? Math.min(...reactorBoxes.map((b) => getExplorerBoxHeight(b)))
+      : header.height;
+  const minOracleHeight = Math.max(0, firstReactorHeight - ORACLE_EPOCH_BLOCKS);
+  const oraclePoints = await fetchOraclePointsSince(
+    explorerApiUrl,
+    deployment.oraclePoolNft,
+    minOracleHeight,
+    fetchFn
+  );
 
   return {
     reactorBoxes,
