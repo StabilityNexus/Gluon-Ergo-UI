@@ -8,9 +8,11 @@
 import { describe, it, expect } from "bun:test";
 import {
   math,
+  readReactor,
   reactorRegisters,
   type ReactorState,
 } from "@stability-nexus/gluon-ergo-sdk";
+import { parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
 import {
   adaptExplorerBox,
   buildHistoricalSnapshots,
@@ -23,31 +25,55 @@ import {
 } from "@/lib/functions/reactor/historyReconstruction";
 import { syntheticGoldDeployment } from "./setup";
 
-function makeExplorerReactorBox(
+/**
+ * SYNTHETIC FIXTURE HELPER: builds an Ergo Explorer v1-shaped box from SDK state
+ * using reactorRegisters() and reactorAssets(). Replace with recorded mainnet JSON
+ * fixtures once a v3 reactor is bootstrapped.
+ */
+function makeSyntheticExplorerReactorBox(
   state: ReactorState,
   height: number,
   txId: string,
-  boxId: string
+  boxId: string,
+  globalIndex: number = height * 10,
+  spentTransactionId: string | null = null
 ): ExplorerBox {
   const regs = reactorRegisters(state);
+  const assets = [
+    { tokenId: syntheticGoldDeployment.tokens.nft.id, amount: 1n },
+    { tokenId: syntheticGoldDeployment.tokens.neutron.id, amount: state.neutrons },
+    { tokenId: syntheticGoldDeployment.tokens.proton.id, amount: state.protons },
+  ];
+  const tokenMeta = [
+    syntheticGoldDeployment.tokens.nft,
+    syntheticGoldDeployment.tokens.neutron,
+    syntheticGoldDeployment.tokens.proton,
+  ];
+
   return {
     boxId,
     transactionId: txId,
     creationHeight: height,
-    value: state.value.toString(),
+    settlementHeight: height,
+    globalIndex,
+    spentTransactionId,
+    value: Number(state.value),
     ergoTree: syntheticGoldDeployment.ergoTree,
-    assets: [
-      { tokenId: syntheticGoldDeployment.tokens.nft.id, amount: "1" },
-      { tokenId: syntheticGoldDeployment.tokens.neutron.id, amount: state.neutrons.toString() },
-      { tokenId: syntheticGoldDeployment.tokens.proton.id, amount: state.protons.toString() },
-    ],
+    assets: assets.map((a, index) => ({
+      tokenId: a.tokenId,
+      index,
+      amount: Number(a.amount),
+      name: tokenMeta[index]?.name ?? null,
+      decimals: tokenMeta[index]?.decimals ?? 0,
+      type: "EIP-004",
+    })),
     additionalRegisters: {
-      R4: { serializedValue: regs.R4, sigmaType: "(Long, Long)" },
-      R5: { serializedValue: regs.R5, sigmaType: "Coll[Byte]" },
-      R6: { serializedValue: regs.R6, sigmaType: "(Long, Long)" },
-      R7: { serializedValue: regs.R7, sigmaType: "Coll[Long]" },
-      R8: { serializedValue: regs.R8, sigmaType: "Coll[Long]" },
-      R9: { serializedValue: regs.R9, sigmaType: "(Long, Long)" },
+      R4: { serializedValue: regs.R4, sigmaType: "(Long, Long)", renderedValue: `[${state.totalNeutrons}, ${state.totalProtons}]` },
+      R5: { serializedValue: regs.R5, sigmaType: "Coll[Byte]", renderedValue: state.treasury },
+      R6: { serializedValue: regs.R6, sigmaType: "(Long, Long)", renderedValue: `[${state.devFeeRepaid}, ${state.maxDevFee}]` },
+      R7: { serializedValue: regs.R7, sigmaType: "Coll[Long]", renderedValue: `[${state.volumePlus.join(",")}]` },
+      R8: { serializedValue: regs.R8, sigmaType: "Coll[Long]", renderedValue: `[${state.volumeMinus.join(",")}]` },
+      R9: { serializedValue: regs.R9, sigmaType: "(Long, Long)", renderedValue: `[${state.lastBucketBlock}, ${state.pegFactor}]` },
     },
   };
 }
@@ -82,9 +108,9 @@ describe("B5 historyReconstruction", () => {
     { height: 1_200_050, price: 1_520_000_000_000n },
   ];
 
-  it("adapts Explorer registers and decodes v3 reactor box via SDK readReactor", () => {
+  it("adapts Explorer registers and round-trips through SDK readReactor, including > 2^53 amounts", () => {
     const s0 = makeInitialState();
-    const explorerBox = makeExplorerReactorBox(s0, 1_200_005, "tx-0", "box-0");
+    const explorerBox = makeSyntheticExplorerReactorBox(s0, 1_200_005, "tx-0", "box-0", 10);
     const adapted = adaptExplorerBox(explorerBox);
     expect(typeof adapted.additionalRegisters.R4).toBe("string");
 
@@ -92,6 +118,25 @@ describe("B5 historyReconstruction", () => {
     expect(decoded).not.toBeNull();
     expect(decoded?.state.pegFactor).toBe(1_000_000n);
     expect(decoded?.state.value).toBe(s0.value);
+
+    // Lossless JSON parsing for token amounts > 2^53 (Number.MAX_SAFE_INTEGER)
+    const hugeAmount = 1_000_000_000_000_000_123n; // loses '123' if parsed as IEEE-754 number
+    const highPrecisionState: ReactorState = {
+      ...s0,
+      neutrons: hugeAmount,
+      totalNeutrons: hugeAmount + 1_000_000n,
+    };
+    const rawBox = makeSyntheticExplorerReactorBox(highPrecisionState, 1_200_006, "tx-big", "box-big", 20);
+    const rawJson = JSON.stringify({
+      ...rawBox,
+      assets: rawBox.assets.map((a, idx) =>
+        idx === 1 ? { ...a, amount: "__HUGE__" } : a
+      ),
+    }).replace('"__HUGE__"', hugeAmount.toString());
+
+    const parsedBox = parseExplorerJson<ExplorerBox>(rawJson);
+    const roundTripped = readReactor(adaptExplorerBox(parsedBox), syntheticGoldDeployment);
+    expect(roundTripped.state.neutrons).toBe(hugeAmount);
   });
 
   it("decodes oracle box and matches nearest oracle price by height", () => {
@@ -146,13 +191,13 @@ describe("B5 historyReconstruction", () => {
     expect(classifyTransition(s5, s6)).toBe("updateTreasury");
 
     const boxes: ExplorerBox[] = [
-      makeExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0"),
-      makeExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1"),
-      makeExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2"),
-      makeExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3"),
-      makeExplorerReactorBox(s4, 1_200_040, "tx-4", "box-4"),
-      makeExplorerReactorBox(s5, 1_200_050, "tx-5", "box-5"),
-      makeExplorerReactorBox(s6, 1_200_060, "tx-6", "box-6"),
+      makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 10, "tx-1"),
+      makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 20, "tx-2"),
+      makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 30, "tx-3"),
+      makeSyntheticExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3", 40, "tx-4"),
+      makeSyntheticExplorerReactorBox(s4, 1_200_040, "tx-4", "box-4", 50, "tx-5"),
+      makeSyntheticExplorerReactorBox(s5, 1_200_050, "tx-5", "box-5", 60, "tx-6"),
+      makeSyntheticExplorerReactorBox(s6, 1_200_060, "tx-6", "box-6", 70, null),
     ];
 
     const { transitions, points, markers } = reconstructHistoryAndFees(
@@ -220,21 +265,9 @@ describe("B5 historyReconstruction", () => {
     const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
     const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
 
-    const b0: ExplorerBox = {
-      ...makeExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0"),
-      globalIndex: 100,
-      spentTransactionId: "tx-1",
-    };
-    const b1: ExplorerBox = {
-      ...makeExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1"),
-      globalIndex: 200,
-      spentTransactionId: "tx-missing",
-    };
-    const b2: ExplorerBox = {
-      ...makeExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2"),
-      globalIndex: 300,
-      spentTransactionId: null,
-    };
+    const b0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const b1 = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, "tx-missing");
+    const b2 = makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 300, null);
 
     // Pass out-of-order to verify globalIndex sorting
     const res = reconstructHistoryAndFees(

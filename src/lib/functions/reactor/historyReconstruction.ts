@@ -19,7 +19,11 @@ const NANOERG_DECIMALS = 9;
 
 export interface ExplorerAsset {
   tokenId: string;
-  amount: number | string;
+  index?: number;
+  amount: number | string | bigint;
+  name?: string | null;
+  decimals?: number | null;
+  type?: string | null;
 }
 
 export interface ExplorerRegisterValue {
@@ -35,7 +39,7 @@ export interface ExplorerBox {
   creationHeight: number;
   settlementHeight?: number;
   globalIndex?: number;
-  value: number | string;
+  value: number | string | bigint;
   ergoTree?: string;
   assets: ExplorerAsset[];
   address?: string;

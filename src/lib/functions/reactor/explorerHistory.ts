@@ -25,6 +25,18 @@ interface ExplorerHeadersResponse {
 }
 
 /**
+ * Parses Ergo Explorer JSON losslessly by quoting integer `value` and `amount` fields
+ * before JSON.parse so amounts > 2^53 (Number.MAX_SAFE_INTEGER) do not lose precision.
+ */
+export function parseExplorerJson<T>(rawText: string): T {
+  const quoted = rawText.replace(
+    /"(value|amount)"\s*:\s*(-?\d+)(?=[,\s}\]])/g,
+    '"$1":"$2"'
+  );
+  return JSON.parse(quoted) as T;
+}
+
+/**
  * Fetches all boxes holding `tokenId` from Ergo Explorer v1 in ascending order.
  */
 export async function fetchAllBoxesByToken(
@@ -43,7 +55,7 @@ export async function fetchAllBoxesByToken(
     if (!res.ok) {
       throw new Error(`Explorer boxes fetch failed: ${res.status} at offset ${offset}`);
     }
-    const data = (await res.json()) as ExplorerBoxesResponse;
+    const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
     const items = data.items ?? [];
     all.push(...items);
     if (items.length < PAGE_SIZE) break;
@@ -73,7 +85,7 @@ export async function fetchOraclePointsSince(
       const res = await fetchFn(url);
       if (!res.ok) break;
 
-      const data = (await res.json()) as ExplorerBoxesResponse;
+      const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
       const items = data.items ?? [];
       if (items.length === 0) break;
 
