@@ -26,6 +26,7 @@ export interface UseGluonFeeBreakdownResult {
   markers: ProtocolEventMarker[];
   loading: boolean;
   error: string | null;
+  incomplete: boolean;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -35,6 +36,7 @@ interface CacheEntry {
   points: CumulativeFeePoint[];
   transitions: TransitionFee[];
   markers: ProtocolEventMarker[];
+  incomplete?: boolean;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -66,6 +68,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
   const [markers, setMarkers] = useState<ProtocolEventMarker[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +81,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setPoints(cached.points);
           setTransitions(cached.transitions);
           setMarkers(cached.markers);
+          setIncomplete(Boolean(cached.incomplete));
           setLoading(false);
         }
         return;
@@ -87,6 +91,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
         setPoints(cached.points);
         setTransitions(cached.transitions);
         setMarkers(cached.markers);
+        setIncomplete(Boolean(cached.incomplete));
       }
 
       try {
@@ -117,6 +122,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setPoints(result.points);
           setTransitions(result.transitions);
           setMarkers(result.markers);
+          setIncomplete(result.incomplete);
           setError(null);
           setLoading(false);
         }
@@ -145,5 +151,5 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
     };
   }, [deployment]);
 
-  return { points, transitions, markers, loading, error };
+  return { points, transitions, markers, loading, error, incomplete };
 }

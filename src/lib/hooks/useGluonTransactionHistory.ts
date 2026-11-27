@@ -23,6 +23,7 @@ export interface UseGluonTransactionHistoryResult {
   loading: boolean;
   error: string | null;
   totalCount: number;
+  incomplete: boolean;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -31,6 +32,7 @@ interface CacheEntry {
   fetchedAt: number;
   snapshots: GluonBoxSnapshot[];
   totalCount: number;
+  incomplete?: boolean;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -61,6 +63,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
+  const [incomplete, setIncomplete] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +75,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
         if (!cancelled) {
           setSnapshots(cached.snapshots);
           setTotalCount(cached.totalCount);
+          setIncomplete(Boolean(cached.incomplete));
           setLoading(false);
         }
         return;
@@ -80,6 +84,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       if (cached && !cancelled) {
         setSnapshots(cached.snapshots);
         setTotalCount(cached.totalCount);
+        setIncomplete(Boolean(cached.incomplete));
       }
 
       try {
@@ -107,8 +112,9 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
         );
 
         if (!cancelled) {
-          setSnapshots(built);
-          setTotalCount(built.length);
+          setSnapshots(built.snapshots);
+          setTotalCount(built.snapshots.length);
+          setIncomplete(built.incomplete);
           setError(null);
           setLoading(false);
         }
@@ -116,8 +122,9 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
         if (typeof window !== "undefined") {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
-            snapshots: built,
-            totalCount: built.length,
+            snapshots: built.snapshots,
+            totalCount: built.snapshots.length,
+            incomplete: built.incomplete,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
@@ -138,5 +145,5 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
     };
   }, [deployment]);
 
-  return { snapshots, loading, error, totalCount };
+  return { snapshots, loading, error, totalCount, incomplete };
 }

@@ -231,8 +231,37 @@ export function approximateTimestamp(
 }
 
 /**
+ * Sorts Explorer boxes by globalIndex (falling back to settlementHeight/creationHeight)
+ * and verifies that each box N+1's creating transactionId equals box N's spentTransactionId.
+ * On a gap, returns the continuous prefix and `incomplete: true`.
+ */
+export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
+  continuous: ExplorerBox[];
+  incomplete: boolean;
+} {
+  if (boxes.length === 0) return { continuous: [], incomplete: false };
+
+  const sorted = [...boxes].sort((a, b) => {
+    if (a.globalIndex !== undefined && b.globalIndex !== undefined) {
+      return a.globalIndex - b.globalIndex;
+    }
+    return getExplorerBoxHeight(a) - getExplorerBoxHeight(b);
+  });
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const prev = sorted[i];
+    const next = sorted[i + 1];
+    if (prev.spentTransactionId && next.transactionId !== prev.spentTransactionId) {
+      return { continuous: sorted.slice(0, i + 1), incomplete: true };
+    }
+  }
+
+  return { continuous: sorted, incomplete: false };
+}
+
+/**
  * Builds historical GluonBoxSnapshot entries from decoded reactor boxes and oracle points.
- * Each box is priced using its own R9 pegFactor and the nearest historical oracle box.
+ * Each box is priced using its own R9 pegFactor and the latest oracle box at or before its height.
  */
 export function buildHistoricalSnapshots(
   reactorBoxes: readonly ExplorerBox[],
@@ -240,11 +269,12 @@ export function buildHistoricalSnapshots(
   deployment: GluonDeployment,
   latestHeight: number,
   latestTimestampMs: number
-): GluonBoxSnapshot[] {
+): { snapshots: GluonBoxSnapshot[]; incomplete: boolean } {
+  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const snapshots: GluonBoxSnapshot[] = [];
 
-  for (const rawBox of reactorBoxes) {
+  for (const rawBox of continuous) {
     const decoded = decodeExplorerReactorBox(rawBox, deployment);
     if (!decoded) continue;
 
@@ -279,7 +309,7 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  return snapshots.sort((a, b) => a.height - b.height);
+  return { snapshots, incomplete };
 }
 
 /**
@@ -478,12 +508,13 @@ export function reconstructHistoryAndFees(
   transitions: TransitionFee[];
   points: CumulativeFeePoint[];
   markers: ProtocolEventMarker[];
+  incomplete: boolean;
 } {
+  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
-  const decodedBoxes = reactorBoxes
+  const decodedBoxes = continuous
     .map((b) => decodeExplorerReactorBox(b, deployment))
-    .filter((d): d is DecodedReactorBox => d !== null)
-    .sort((a, b) => a.height - b.height);
+    .filter((d): d is DecodedReactorBox => d !== null);
 
   const transitions: TransitionFee[] = [];
   const markers: ProtocolEventMarker[] = [];
@@ -543,5 +574,5 @@ export function reconstructHistoryAndFees(
     });
   }
 
-  return { transitions, points, markers };
+  return { transitions, points, markers, incomplete };
 }

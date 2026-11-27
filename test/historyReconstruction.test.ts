@@ -200,16 +200,62 @@ describe("B5 historyReconstruction", () => {
     expect(points[5].oracle).toBeGreaterThan(0);
 
     // Snapshots price each box with its own pegFactor & nearest oracle
-    const snaps = buildHistoricalSnapshots(
+    const built = buildHistoricalSnapshots(
       boxes,
       oraclePoints,
       syntheticGoldDeployment,
       1_200_060,
       1_700_000_000_000
     );
-    expect(snaps).toHaveLength(7);
-    expect(snaps[0].reserveRatioPct).not.toBeNull();
-    expect(snaps[4].pegFactor).toBe(Number(s4.pegFactor));
-    expect(snaps[5].pegFactor).toBe(Number(s5.pegFactor));
+    expect(built.incomplete).toBe(false);
+    expect(built.snapshots).toHaveLength(7);
+    expect(built.snapshots[0].reserveRatioPct).not.toBeNull();
+    expect(built.snapshots[4].pegFactor).toBe(Number(s4.pegFactor));
+    expect(built.snapshots[5].pegFactor).toBe(Number(s5.pegFactor));
+  });
+
+  it("sorts by globalIndex and flags incomplete=true on spentTransactionId gap", () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+    const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
+
+    const b0: ExplorerBox = {
+      ...makeExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0"),
+      globalIndex: 100,
+      spentTransactionId: "tx-1",
+    };
+    const b1: ExplorerBox = {
+      ...makeExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1"),
+      globalIndex: 200,
+      spentTransactionId: "tx-missing",
+    };
+    const b2: ExplorerBox = {
+      ...makeExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2"),
+      globalIndex: 300,
+      spentTransactionId: null,
+    };
+
+    // Pass out-of-order to verify globalIndex sorting
+    const res = reconstructHistoryAndFees(
+      [b2, b0, b1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_020,
+      1_700_000_000_000
+    );
+    expect(res.incomplete).toBe(true);
+    expect(res.transitions).toHaveLength(1);
+    expect(res.transitions[0].txId).toBe("tx-1");
+
+    const snapRes = buildHistoricalSnapshots(
+      [b2, b0, b1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_020,
+      1_700_000_000_000
+    );
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.snapshots).toHaveLength(2);
   });
 });
