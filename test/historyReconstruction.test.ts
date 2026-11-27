@@ -12,7 +12,11 @@ import {
   reactorRegisters,
   type ReactorState,
 } from "@stability-nexus/gluon-ergo-sdk";
-import { parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
+import {
+  computeLastGlobalIndex,
+  fetchDeploymentHistoryInputs,
+  parseExplorerJson,
+} from "@/lib/functions/reactor/explorerHistory";
 import {
   adaptExplorerBox,
   buildHistoricalSnapshots,
@@ -20,6 +24,7 @@ import {
   decodeExplorerOraclePoint,
   decodeExplorerReactorBox,
   findNearestOraclePrice,
+  orderAndCheckContinuity,
   reconstructHistoryAndFees,
   type ExplorerBox,
 } from "@/lib/functions/reactor/historyReconstruction";
@@ -342,5 +347,45 @@ describe("B5 historyReconstruction", () => {
     );
     expect(snapRes.incomplete).toBe(true);
     expect(snapRes.snapshots).toHaveLength(2);
+  });
+
+  it("re-fetches last 3 cached boxes on incremental refresh so unspent tip gets spentTransactionId", async () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+
+    // Cached tip had spentTransactionId: null
+    const cachedTip = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, null);
+    const refreshedTip = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const newBox = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, null);
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        expect(url).toContain("offset=0");
+        return new Response(JSON.stringify({ items: [refreshedTip, newBox] }), { status: 200 });
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_200_010, timestamp: 1_700_000_000_000 }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as typeof fetch;
+
+    const refreshed = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment,
+      mockFetch,
+      {
+        reactorBoxes: [cachedTip],
+        oraclePoints: [{ height: 1_200_000, price: 1_500_000_000_000n }],
+        boxCount: 1,
+        lastGlobalIndex: computeLastGlobalIndex([cachedTip]),
+      }
+    );
+
+    const continuity = orderAndCheckContinuity(refreshed.reactorBoxes);
+    expect(continuity.incomplete).toBe(false);
+    expect(continuity.continuous).toHaveLength(2);
+    expect(continuity.continuous[0].spentTransactionId).toBe("tx-1");
   });
 });

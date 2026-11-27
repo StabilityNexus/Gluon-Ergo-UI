@@ -14,6 +14,7 @@ import {
 
 const PAGE_SIZE = 100;
 const ORACLE_EPOCH_BLOCKS = 36;
+const REORG_SAFETY_OVERLAP = 3;
 
 interface ExplorerBoxesResponse {
   items?: ExplorerBox[];
@@ -194,17 +195,19 @@ export async function fetchDeploymentHistoryInputs(
   boxCount: number;
   lastGlobalIndex: number;
 }> {
-  const startOffset = cached && cached.boxCount > 0 ? cached.boxCount : 0;
+  const hasCache = Boolean(cached && cached.boxCount > 0);
+  const overlapStart = hasCache && cached ? Math.max(0, cached.boxCount - REORG_SAFETY_OVERLAP) : 0;
+  const overlapPrefix = hasCache && cached ? cached.reactorBoxes.slice(0, overlapStart) : [];
+  const prefixLastGlobalIndex = computeLastGlobalIndex(overlapPrefix);
 
   const [newReactorBoxes, header] = await Promise.all([
-    fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn, startOffset),
+    fetchAllBoxesByToken(explorerApiUrl, deployment.tokens.nft.id, fetchFn, overlapStart),
     fetchLatestBlockHeader(explorerApiUrl, fetchFn),
   ]);
 
-  const reactorBoxes =
-    cached && cached.boxCount > 0
-      ? mergeReactorBoxes(cached.reactorBoxes, newReactorBoxes, cached.lastGlobalIndex)
-      : newReactorBoxes;
+  const reactorBoxes = hasCache
+    ? mergeReactorBoxes(overlapPrefix, newReactorBoxes, prefixLastGlobalIndex)
+    : newReactorBoxes;
 
   const minOracleHeight =
     cached && cached.oraclePoints.length > 0
