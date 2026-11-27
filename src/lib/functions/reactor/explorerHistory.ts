@@ -4,7 +4,7 @@
  * @module lib/functions/reactor
  */
 
-import type { GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
+import { math, type GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
 import {
   decodeExplorerOraclePoint,
   getExplorerBoxHeight,
@@ -13,7 +13,8 @@ import {
 } from "./historyReconstruction";
 
 const PAGE_SIZE = 100;
-const ORACLE_EPOCH_BLOCKS = 36;
+/** SDK's oracle-staleness window (MAX_ORACLE_AGE = 35 blocks) plus one block buffer. */
+const ORACLE_LOOKBACK_BLOCKS = math.MAX_ORACLE_AGE + 1;
 const REORG_SAFETY_OVERLAP = 3;
 const DEFAULT_MAX_TRIES = 4;
 const DEFAULT_BASE_DELAY_MS = 200;
@@ -340,12 +341,12 @@ export async function fetchDeploymentHistoryInputs(
 
   const minOracleHeight =
     cached && cached.oraclePoints.length > 0
-      ? Math.max(0, cached.oraclePoints[cached.oraclePoints.length - 1].height - ORACLE_EPOCH_BLOCKS)
+      ? Math.max(0, cached.oraclePoints[cached.oraclePoints.length - 1].height - ORACLE_LOOKBACK_BLOCKS)
       : Math.max(
           0,
           (reactorBoxes.length > 0
             ? Math.min(...reactorBoxes.map((b) => getExplorerBoxHeight(b)))
-            : header.height) - ORACLE_EPOCH_BLOCKS
+            : header.height) - ORACLE_LOOKBACK_BLOCKS
         );
 
   const newOraclePoints = await fetchOraclePointsSince(
