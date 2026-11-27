@@ -13,7 +13,6 @@ import {
 } from "./historyReconstruction";
 
 const PAGE_SIZE = 100;
-const MAX_BOXES = 10_000;
 const ORACLE_EPOCH_BLOCKS = 36;
 
 interface ExplorerBoxesResponse {
@@ -31,13 +30,14 @@ interface ExplorerHeadersResponse {
 export async function fetchAllBoxesByToken(
   explorerApiUrl: string,
   tokenId: string,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  startOffset: number = 0
 ): Promise<ExplorerBox[]> {
   const base = explorerApiUrl.replace(/\/+$/, "");
   const all: ExplorerBox[] = [];
-  let offset = 0;
+  let offset = startOffset;
 
-  while (offset < MAX_BOXES) {
+  while (true) {
     const url = `${base}/boxes/byTokenId/${tokenId}?limit=${PAGE_SIZE}&offset=${offset}&sortDirection=asc`;
     const res = await fetchFn(url);
     if (!res.ok) {
