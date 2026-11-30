@@ -297,10 +297,12 @@ function mergeReactorBoxes(
 
 function mergeOraclePoints(
   existing: readonly OraclePoint[],
-  incoming: readonly OraclePoint[]
+  incoming: readonly OraclePoint[],
+  coveredMinHeight: number
 ): OraclePoint[] {
+  const preserved = existing.filter((pt) => pt.height < coveredMinHeight);
   const byHeight = new Map<number, OraclePoint>();
-  for (const pt of existing) byHeight.set(pt.height, pt);
+  for (const pt of preserved) byHeight.set(pt.height, pt);
   for (const pt of incoming) byHeight.set(pt.height, pt);
   return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
 }
@@ -376,7 +378,9 @@ export async function fetchDeploymentHistoryInputs(
 
   const oraclePoints =
     cached && cached.oraclePoints.length > 0
-      ? mergeOraclePoints(cached.oraclePoints, oracleFetch.points)
+      ? oracleFetch.complete
+        ? mergeOraclePoints(cached.oraclePoints, oracleFetch.points, minOracleHeight)
+        : [...cached.oraclePoints]
       : oracleFetch.points;
 
   return {
