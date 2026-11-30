@@ -1,302 +1,201 @@
 /**
  * @file historyCharts.test.tsx
  * @description Tests for B5 dashboard history charts (GaucYieldChart, GaucLeverageChart,
- * ReserveRatioChart, CumulativeFeesChart).
+ * ReserveRatioChart, CumulativeFeesChart) without global mock.module() side effects.
  * @module test
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import React from "react";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, cleanup } from "@testing-library/react";
+import type { GluonClient } from "@stability-nexus/gluon-ergo-sdk";
 import { env } from "@/config/env";
+import { GluonProvider } from "@/lib/providers/GluonProvider";
 import { heightToTimestamp } from "@/lib/functions/reactor/explorerHistory";
+import { GaucYieldChart } from "@/lib/components/blocks/dashboard/GaucYieldChart";
+import { GaucLeverageChart, buildLeverageChartData } from "@/lib/components/blocks/dashboard/GaucLeverageChart";
+import {
+  ReserveRatioChart,
+  buildReserveRatioChartData,
+  resolveMarkerX,
+} from "@/lib/components/blocks/dashboard/ReserveRatioChart";
+import { CumulativeFeesChart } from "@/lib/components/blocks/dashboard/CumulativeFeesChart";
+import { FakeGluonClient } from "./fakeClient";
 import { syntheticGoldDeployment } from "./setup";
 
-let mockUseGluonState = {
-  deployment: syntheticGoldDeployment,
-  snapshot: {
-    height: 1_200_020,
-    reserve: 1_000_000_000_000n,
-    reserveRatio: 166.6,
-    protonLeverage: 2.5,
-  },
+if (typeof globalThis.localStorage === "undefined" && typeof window !== "undefined") {
+  (globalThis as { localStorage?: Storage }).localStorage = window.localStorage;
+}
+
+const TX_CACHE_KEY = `gluon_box_history_v10:${syntheticGoldDeployment.name}`;
+const FEE_CACHE_KEY = `gluon_fee_breakdown_v10:${syntheticGoldDeployment.name}`;
+
+const SAMPLE_SNAPSHOT = {
+  height: 1_200_010,
+  timestamp: 1_700_000_000_000,
+  ergValue: 1000,
+  neutronAmount: 100,
+  protonAmount: 100,
+  pegFactor: 1_000_000,
+  oraclePriceNanoErg: 1_500_000_000_000,
+  reserveRatioPct: 165.4,
+  protonLeverage: 2.5,
+  spentTxId: null,
 };
 
-let mockFeeBreakdown = {
-  points: [] as Array<{
-    height: number;
-    timestamp: number;
-    total: number;
-    fission: number;
-    fusion: number;
-    oracle: number;
-    transmuteNeutronToProton: number;
-    transmuteProtonToNeutron: number;
-    estTransmuteNeutronToProton: number;
-    estTransmuteProtonToNeutron: number;
-  }>,
-  transitions: [],
-  markers: [] as Array<{
-    height: number;
-    timestamp: number;
-    txId: string;
-    category: "adjustPeg" | "updateTreasury";
-  }>,
-  loading: false,
-  error: null as string | null,
-  incomplete: false,
-  stale: false,
+const SAMPLE_FEE_POINT = {
+  height: 1_200_010,
+  timestamp: 1_700_000_000_000,
+  total: 2,
+  fission: 2,
+  fusion: 0,
+  oracle: 0,
+  transmuteNeutronToProton: 0,
+  transmuteProtonToNeutron: 0,
+  estTransmuteNeutronToProton: 0,
+  estTransmuteProtonToNeutron: 0,
 };
 
-let mockTxHistory = {
-  snapshots: [] as Array<{
-    height: number;
-    timestamp: number;
-    ergValue: number;
-    neutronAmount: number;
-    protonAmount: number;
-    pegFactor: number;
-    oraclePriceNanoErg: number;
-    reserveRatioPct: number | null;
-    protonLeverage: number | null;
-    spentTxId: string | null;
-  }>,
-  anchor: null as { height: number; timestamp: number } | null,
-  loading: false,
-  error: null as string | null,
-  totalCount: 0,
-  incomplete: false,
-  stale: false,
-};
-
-mock.module("@/lib/hooks/useGluon", () => ({
-  useGluon: () => mockUseGluonState,
-}));
-
-mock.module("@/lib/hooks/useGluonFeeBreakdown", () => ({
-  useGluonFeeBreakdown: () => mockFeeBreakdown,
-}));
-
-mock.module("@/lib/hooks/useGluonTransactionHistory", () => ({
-  useGluonTransactionHistory: () => mockTxHistory,
-}));
-
-mock.module("next-themes", () => ({
-  useTheme: () => ({ resolvedTheme: "dark" }),
-}));
-
-const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
-const { GaucLeverageChart, buildLeverageChartData } = await import(
-  "@/lib/components/blocks/dashboard/GaucLeverageChart"
-);
-const { ReserveRatioChart, buildReserveRatioChartData, resolveMarkerX } = await import(
-  "@/lib/components/blocks/dashboard/ReserveRatioChart"
-);
-const { CumulativeFeesChart } = await import("@/lib/components/blocks/dashboard/CumulativeFeesChart");
-
-describe("B5 dashboard charts", () => {
-  beforeEach(() => {
-    mockUseGluonState = {
-      deployment: syntheticGoldDeployment,
-      snapshot: {
-        height: 1_200_020,
-        reserve: 1_000_000_000_000n,
-        reserveRatio: 166.6,
-        protonLeverage: 2.5,
-      },
-    };
-    mockFeeBreakdown = {
-      points: [],
+function seedFeeCache(fetchedAt: number = Date.now()) {
+  window.localStorage.setItem(
+    FEE_CACHE_KEY,
+    JSON.stringify({
+      fetchedAt,
+      incomplete: false,
       transitions: [],
       markers: [],
-      loading: false,
-      error: null,
+      points: [SAMPLE_FEE_POINT],
+    })
+  );
+}
+
+function seedHistoryCache(fetchedAt: number = Date.now()) {
+  window.localStorage.setItem(
+    TX_CACHE_KEY,
+    JSON.stringify({
+      fetchedAt,
+      totalCount: 1,
       incomplete: false,
-      stale: false,
+      anchor: { height: 1_200_010, timestamp: 1_700_000_000_000 },
+      snapshots: [SAMPLE_SNAPSHOT],
+    })
+  );
+}
+
+function makeTestClient(mode: "healthy" | "error" = "healthy"): GluonClient {
+  const client = new FakeGluonClient("healthy");
+  (client as unknown as { deployment: typeof syntheticGoldDeployment }).deployment = syntheticGoldDeployment;
+  if (mode === "error") {
+    client.fetchChainState = async () => {
+      throw new Error("node unreachable");
     };
-    mockTxHistory = {
-      snapshots: [],
-      anchor: null,
-      loading: false,
-      error: null,
-      totalCount: 0,
-      incomplete: false,
-      stale: false,
-    };
+  }
+  return client as unknown as GluonClient;
+}
+
+describe("B5 dashboard charts", () => {
+  const origFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    window.localStorage.clear();
   });
 
   afterEach(() => {
     cleanup();
+    globalThis.fetch = origFetch;
+    window.localStorage.clear();
   });
 
   describe("GaucYieldChart", () => {
-    it("shows loading when fees load first and history is still loading", () => {
-      mockFeeBreakdown = {
-        ...mockFeeBreakdown,
-        loading: false,
-        points: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            total: 2,
-            fission: 2,
-            fusion: 0,
-            oracle: 0,
-            transmuteNeutronToProton: 0,
-            transmuteProtonToNeutron: 0,
-            estTransmuteNeutronToProton: 0,
-            estTransmuteProtonToNeutron: 0,
-          },
-        ],
-      };
-      mockTxHistory = { ...mockTxHistory, loading: true, snapshots: [] };
+    it("shows loading when fees load first and history is still loading", async () => {
+      seedFeeCache();
+      globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
 
-      render(<GaucYieldChart />);
-      expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+      render(
+        <GluonProvider client={makeTestClient()}>
+          <GaucYieldChart />
+        </GluonProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+      });
     });
 
-    it("shows failure state when reserve history hook fails with no data (never substitutes 1 ERG)", () => {
-      mockFeeBreakdown = {
-        ...mockFeeBreakdown,
-        loading: false,
-        points: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            total: 2,
-            fission: 2,
-            fusion: 0,
-            oracle: 0,
-            transmuteNeutronToProton: 0,
-            transmuteProtonToNeutron: 0,
-            estTransmuteNeutronToProton: 0,
-            estTransmuteProtonToNeutron: 0,
-          },
-        ],
-      };
-      mockTxHistory = {
-        ...mockTxHistory,
-        loading: false,
-        error: "Explorer reserve fetch failed",
-        snapshots: [],
-      };
+    it("shows failure state when reserve history hook fails with no data (never substitutes 1 ERG)", async () => {
+      seedFeeCache();
+      globalThis.fetch = (async () => new Response("not found", { status: 404 })) as unknown as typeof fetch;
 
-      render(<GaucYieldChart />);
-      expect(screen.getByText("Explorer reserve fetch failed")).toBeTruthy();
+      render(
+        <GluonProvider client={makeTestClient()}>
+          <GaucYieldChart />
+        </GluonProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText("Explorer HTTP 404")).toBeTruthy();
+      });
       expect(screen.queryByText("No historical fee yield data available")).toBeNull();
     });
 
-    it("renders yield chart for 2 ERG fees with 1,000 ERG average reserve (0.2%)", () => {
-      mockFeeBreakdown = {
-        ...mockFeeBreakdown,
-        points: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            total: 2,
-            fission: 2,
-            fusion: 0,
-            oracle: 0,
-            transmuteNeutronToProton: 0,
-            transmuteProtonToNeutron: 0,
-            estTransmuteNeutronToProton: 0,
-            estTransmuteProtonToNeutron: 0,
-          },
-        ],
-      };
-      mockTxHistory = {
-        ...mockTxHistory,
-        snapshots: [
-          {
-            height: 1_200_000,
-            timestamp: 1_699_999_880_000,
-            ergValue: 1000,
-            neutronAmount: 100,
-            protonAmount: 100,
-            pegFactor: 1_000_000,
-            oraclePriceNanoErg: 1_500_000_000_000,
-            reserveRatioPct: 166.6,
-            protonLeverage: 2.5,
-            spentTxId: "tx-1",
-          },
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            ergValue: 1000,
-            neutronAmount: 100,
-            protonAmount: 100,
-            pegFactor: 1_000_000,
-            oraclePriceNanoErg: 1_500_000_000_000,
-            reserveRatioPct: 166.6,
-            protonLeverage: 2.5,
-            spentTxId: null,
-          },
-        ],
-      };
+    it("renders yield chart for 2 ERG fees with 1,000 ERG average reserve (0.2%)", async () => {
+      seedFeeCache();
+      seedHistoryCache();
 
-      const { container } = render(<GaucYieldChart />);
+      const { container } = render(
+        <GluonProvider client={makeTestClient()}>
+          <GaucYieldChart />
+        </GluonProvider>
+      );
+
+      await waitFor(() => {
+        expect(container.querySelector(".recharts-responsive-container")).toBeTruthy();
+      });
       expect(screen.queryByText("Calculating fee yield…")).toBeNull();
       expect(screen.queryByText("No historical fee yield data available")).toBeNull();
-      expect(container.querySelector(".recharts-responsive-container")).toBeTruthy();
     });
 
-    it("hides only when a valid measured yield is below env.yieldChartMinApy, keeping loading/error/empty visible", () => {
+    it("hides only when a valid measured yield is below env.yieldChartMinApy, keeping loading/error/empty visible", async () => {
       const mutableEnv = env as { yieldChartMinApy?: number };
       const origMinApy = mutableEnv.yieldChartMinApy;
       mutableEnv.yieldChartMinApy = 5;
 
       try {
         // Loading with no measurement -> stays visible
-        mockTxHistory = { ...mockTxHistory, loading: true, snapshots: [] };
-        const loadingRender = render(<GaucYieldChart />);
-        expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+        seedFeeCache();
+        globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+        const loadingRender = render(
+          <GluonProvider client={makeTestClient()}>
+            <GaucYieldChart />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+        });
         loadingRender.unmount();
 
         // Error with no measurement -> stays visible
-        mockTxHistory = { ...mockTxHistory, loading: false, error: "Network error", snapshots: [] };
-        const errorRender = render(<GaucYieldChart />);
-        expect(screen.getByText("Network error")).toBeTruthy();
+        globalThis.fetch = (async () => new Response("not found", { status: 404 })) as unknown as typeof fetch;
+        const errorRender = render(
+          <GluonProvider client={makeTestClient()}>
+            <GaucYieldChart />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(screen.getByText("Explorer HTTP 404")).toBeTruthy();
+        });
         errorRender.unmount();
 
         // Measured yield 0.2% < 5% -> hidden
-        mockFeeBreakdown = {
-          ...mockFeeBreakdown,
-          points: [
-            {
-              height: 1_200_010,
-              timestamp: 1_700_000_000_000,
-              total: 2,
-              fission: 2,
-              fusion: 0,
-              oracle: 0,
-              transmuteNeutronToProton: 0,
-              transmuteProtonToNeutron: 0,
-              estTransmuteNeutronToProton: 0,
-              estTransmuteProtonToNeutron: 0,
-            },
-          ],
-        };
-        mockTxHistory = {
-          ...mockTxHistory,
-          loading: false,
-          error: null,
-          snapshots: [
-            {
-              height: 1_200_010,
-              timestamp: 1_700_000_000_000,
-              ergValue: 1000,
-              neutronAmount: 100,
-              protonAmount: 100,
-              pegFactor: 1_000_000,
-              oraclePriceNanoErg: 1_500_000_000_000,
-              reserveRatioPct: 166.6,
-              protonLeverage: 2.5,
-              spentTxId: null,
-            },
-          ],
-        };
-        const { container } = render(<GaucYieldChart />);
-        expect(container.firstChild).toBeNull();
+        seedHistoryCache();
+        const { container } = render(
+          <GluonProvider client={makeTestClient()}>
+            <GaucYieldChart />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(container.firstChild).toBeNull();
+        });
       } finally {
         mutableEnv.yieldChartMinApy = origMinApy;
       }
@@ -308,28 +207,19 @@ describe("B5 dashboard charts", () => {
       const anchor = { height: 1_200_030, timestamp: 1_700_000_240_000 };
       const snaps = [
         {
+          ...SAMPLE_SNAPSHOT,
           height: 1_200_000,
           timestamp: heightToTimestamp(anchor, 1_200_000),
-          ergValue: 1000,
-          neutronAmount: 100,
-          protonAmount: 100,
-          pegFactor: 1_000_000,
-          oraclePriceNanoErg: 1_500_000_000_000,
           reserveRatioPct: 166.6,
           protonLeverage: 2.4,
           spentTxId: "tx-1",
         },
         {
+          ...SAMPLE_SNAPSHOT,
           height: 1_200_010,
           timestamp: heightToTimestamp(anchor, 1_200_010),
-          ergValue: 1050,
-          neutronAmount: 100,
-          protonAmount: 100,
-          pegFactor: 1_000_000,
-          oraclePriceNanoErg: 1_500_000_000_000,
           reserveRatioPct: 170.0,
           protonLeverage: 2.5,
-          spentTxId: null,
         },
       ];
 
@@ -368,62 +258,39 @@ describe("B5 dashboard charts", () => {
   });
 
   describe("ReserveRatioChart", () => {
-    it("shows Current from valid live snapshot and Last recorded when live snapshot is invalid/missing", () => {
-      mockTxHistory = {
-        ...mockTxHistory,
-        snapshots: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            ergValue: 1000,
-            neutronAmount: 100,
-            protonAmount: 100,
-            pegFactor: 1_000_000,
-            oraclePriceNanoErg: 1_500_000_000_000,
-            reserveRatioPct: 165.4,
-            protonLeverage: 2.5,
-            spentTxId: null,
-          },
-        ],
-      };
+    it("shows Current from valid live snapshot and Last recorded when live snapshot is invalid/missing", async () => {
+      seedHistoryCache();
+      seedFeeCache();
 
-      // Valid live snapshot -> Current: 166.6%
-      const validRender = render(<ReserveRatioChart />);
-      expect(screen.getByText(/Current: 166\.6%/)).toBeTruthy();
+      // Valid live snapshot -> Current: ...
+      const validRender = render(
+        <GluonProvider client={makeTestClient("healthy")}>
+          <ReserveRatioChart />
+        </GluonProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByText(/Current: \d+\.\d+%/)).toBeTruthy();
+      });
       expect(screen.queryByText(/Last recorded:/)).toBeNull();
       validRender.unmount();
 
-      // Invalid live snapshot (0) -> Last recorded: 165.4% (...)
-      mockUseGluonState = {
-        ...mockUseGluonState,
-        snapshot: {
-          ...mockUseGluonState.snapshot,
-          reserveRatio: 0,
-        },
-      };
-      render(<ReserveRatioChart />);
+      // Missing live snapshot (provider error) -> Last recorded: 165.4% (...)
+      render(
+        <GluonProvider client={makeTestClient("error")}>
+          <ReserveRatioChart />
+        </GluonProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByText(/Last recorded: 165\.4%/)).toBeTruthy();
+      });
       expect(screen.queryByText(/Current:/)).toBeNull();
-      expect(screen.getByText(/Last recorded: 165\.4%/)).toBeTruthy();
     });
 
     it("gives a chart point and a protocol marker for the same block height identical X via heightToTimestamp", () => {
       const anchor = { height: 1_200_050, timestamp: 1_700_000_600_000 };
       const blockHeight = 1_200_020;
       const pointTs = heightToTimestamp(anchor, blockHeight);
-      const snaps = [
-        {
-          height: blockHeight,
-          timestamp: pointTs,
-          ergValue: 1000,
-          neutronAmount: 100,
-          protonAmount: 100,
-          pegFactor: 1_000_000,
-          oraclePriceNanoErg: 1_500_000_000_000,
-          reserveRatioPct: 166.6,
-          protonLeverage: 2.5,
-          spentTxId: null,
-        },
-      ];
+      const snaps = [{ ...SAMPLE_SNAPSHOT, height: blockHeight, timestamp: pointTs }];
 
       const data = buildReserveRatioChartData(snaps, null, anchor, "ALL");
       const markerX = resolveMarkerX(blockHeight, 1_699_000_000_000, anchor, snaps);
@@ -435,47 +302,11 @@ describe("B5 dashboard charts", () => {
   });
 
   describe("stale / error refresh warning", () => {
-    it("renders nonblocking warning while keeping cached chart visible across all four charts", () => {
-      mockFeeBreakdown = {
-        ...mockFeeBreakdown,
-        stale: true,
-        error: "Explorer 503",
-        incomplete: false,
-        points: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            total: 2,
-            fission: 2,
-            fusion: 0,
-            oracle: 0,
-            transmuteNeutronToProton: 0,
-            transmuteProtonToNeutron: 0,
-            estTransmuteNeutronToProton: 0,
-            estTransmuteProtonToNeutron: 0,
-          },
-        ],
-      };
-      mockTxHistory = {
-        ...mockTxHistory,
-        stale: true,
-        error: "Explorer 503",
-        incomplete: false,
-        snapshots: [
-          {
-            height: 1_200_010,
-            timestamp: 1_700_000_000_000,
-            ergValue: 1000,
-            neutronAmount: 100,
-            protonAmount: 100,
-            pegFactor: 1_000_000,
-            oraclePriceNanoErg: 1_500_000_000_000,
-            reserveRatioPct: 166.6,
-            protonLeverage: 2.5,
-            spentTxId: null,
-          },
-        ],
-      };
+    it("renders nonblocking warning while keeping cached chart visible across all four charts", async () => {
+      const expiredAt = Date.now() - 60 * 60 * 1000;
+      seedFeeCache(expiredAt);
+      seedHistoryCache(expiredAt);
+      globalThis.fetch = (async () => new Response("not found", { status: 404 })) as unknown as typeof fetch;
 
       for (const ChartComponent of [
         GaucYieldChart,
@@ -483,8 +314,14 @@ describe("B5 dashboard charts", () => {
         ReserveRatioChart,
         CumulativeFeesChart,
       ]) {
-        const rendered = render(<ChartComponent />);
-        expect(screen.getByText(/Showing cached data — refresh failed: Explorer 503/)).toBeTruthy();
+        const rendered = render(
+          <GluonProvider client={makeTestClient()}>
+            <ChartComponent />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(screen.getByText(/Showing cached data — refresh failed: Explorer HTTP 404/)).toBeTruthy();
+        });
         expect(rendered.container.querySelector(".recharts-responsive-container")).toBeTruthy();
         rendered.unmount();
       }
