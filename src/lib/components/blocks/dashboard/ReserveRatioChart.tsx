@@ -106,7 +106,12 @@ export function ReserveRatioChart() {
     [snapshots, snapshot, anchor, range]
   );
 
-  const currentRatio = chartData.length > 0 ? chartData[chartData.length - 1].reserveRatio : null;
+  const currentRatio =
+    snapshot && Number.isFinite(snapshot.reserveRatio) && snapshot.reserveRatio > 0
+      ? snapshot.reserveRatio
+      : null;
+  const lastRecordedPoint =
+    currentRatio === null && chartData.length > 0 ? chartData[chartData.length - 1] : null;
 
   return (
     <div className="mt-8 rounded-xl border border-border bg-card p-6">
@@ -115,11 +120,16 @@ export function ReserveRatioChart() {
           <h3 className="text-lg font-semibold text-foreground">
             Reserve Ratio History ({deployment.tokens.neutron.name})
           </h3>
-          {currentRatio !== null && (
+          {currentRatio !== null ? (
             <p className="text-xs text-muted-foreground">
               Current: {currentRatio.toFixed(1)}% (Healthy band: ~102%–200%)
             </p>
-          )}
+          ) : lastRecordedPoint ? (
+            <p className="text-xs text-muted-foreground">
+              Last recorded: {lastRecordedPoint.reserveRatio.toFixed(1)}% (
+              {dateFnsFormat(new Date(lastRecordedPoint.ts), "MMM d, yyyy")})
+            </p>
+          ) : null}
           {incomplete && (
             <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
               Partial history shown{error ? ` (${error})` : ""}

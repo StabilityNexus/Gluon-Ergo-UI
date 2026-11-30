@@ -87,7 +87,9 @@ mock.module("next-themes", () => ({
 
 const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
 const { buildLeverageChartData } = await import("@/lib/components/blocks/dashboard/GaucLeverageChart");
-const { buildReserveRatioChartData } = await import("@/lib/components/blocks/dashboard/ReserveRatioChart");
+const { ReserveRatioChart, buildReserveRatioChartData } = await import(
+  "@/lib/components/blocks/dashboard/ReserveRatioChart"
+);
 
 describe("B5 dashboard charts", () => {
   beforeEach(() => {
@@ -359,6 +361,46 @@ describe("B5 dashboard charts", () => {
       expect(rrDup).toHaveLength(2);
       expect(rrDup.filter((p) => p.height === 1_200_010)).toHaveLength(1);
       expect(rrDup[1].reserveRatio).toBe(172.34);
+    });
+  });
+
+  describe("ReserveRatioChart", () => {
+    it("shows Current from valid live snapshot and Last recorded when live snapshot is invalid/missing", () => {
+      mockTxHistory = {
+        ...mockTxHistory,
+        snapshots: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            ergValue: 1000,
+            neutronAmount: 100,
+            protonAmount: 100,
+            pegFactor: 1_000_000,
+            oraclePriceNanoErg: 1_500_000_000_000,
+            reserveRatioPct: 165.4,
+            protonLeverage: 2.5,
+            spentTxId: null,
+          },
+        ],
+      };
+
+      // Valid live snapshot -> Current: 166.6%
+      const validRender = render(<ReserveRatioChart />);
+      expect(screen.getByText(/Current: 166\.6%/)).toBeTruthy();
+      expect(screen.queryByText(/Last recorded:/)).toBeNull();
+      validRender.unmount();
+
+      // Invalid live snapshot (0) -> Last recorded: 165.4% (...)
+      mockUseGluonState = {
+        ...mockUseGluonState,
+        snapshot: {
+          ...mockUseGluonState.snapshot,
+          reserveRatio: 0,
+        },
+      };
+      render(<ReserveRatioChart />);
+      expect(screen.queryByText(/Current:/)).toBeNull();
+      expect(screen.getByText(/Last recorded: 165\.4%/)).toBeTruthy();
     });
   });
 });
