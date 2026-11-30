@@ -546,4 +546,29 @@ describe("B5 historyReconstruction", () => {
     expect(validRes.incomplete).toBe(false);
     expect(validRes.reason).toBeUndefined();
   });
+
+  it("preserves fractional precision in reserveRatioPct instead of truncating to integer", () => {
+    const s0 = makeInitialState();
+    // At makeInitialState(), neutron liability is 600 ERG (q = 0.6 on 1000 ERG reserve).
+    // Setting reserve to 615 ERG yields reserveRatioPct = 615 / 600 * 100 = 102.5%.
+    const fractionalState: ReactorState = {
+      ...s0,
+      value: 615_000_000_000n + syntheticGoldDeployment.minFee,
+    };
+    const box = makeSyntheticExplorerReactorBox(fractionalState, 1_200_005, "tx-frac", "box-frac", 100, null);
+    const built = buildHistoricalSnapshots(
+      [box],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_005,
+      1_700_000_000_000
+    );
+
+    expect(built.snapshots).toHaveLength(1);
+    const rr = built.snapshots[0].reserveRatioPct;
+    expect(rr).not.toBeNull();
+    expect(rr!).toBeGreaterThan(102.4);
+    expect(rr!).toBeLessThan(102.6);
+    expect(rr!).not.toBe(102);
+  });
 });

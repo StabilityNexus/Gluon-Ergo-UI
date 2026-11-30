@@ -299,7 +299,7 @@ export function buildHistoricalSnapshots(
     if (oracleNano > 0n) {
       const snap = math.snapshot(decoded.state, deployment.minFee, oracleNano);
       if (snap.q > 0n) {
-        reserveRatioPct = Number((100n * math.ONE) / snap.q);
+        reserveRatioPct = Number(100n * math.ONE) / Number(snap.q);
       }
       const lev = math.protonLeverage(snap.q);
       protonLeverage = lev !== undefined && Number.isFinite(lev) ? lev : null;
