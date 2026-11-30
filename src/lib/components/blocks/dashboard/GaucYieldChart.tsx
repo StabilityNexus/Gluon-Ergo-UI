@@ -22,6 +22,7 @@ import { env } from "@/config/env";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
+import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -136,11 +137,11 @@ export function GaucYieldChart() {
                 tickLine={false}
               />
               <YAxis
-                tickFormatter={(v: number) => `${v}%`}
+                tickFormatter={(v: number) => `${formatVolumeTick(v)}%`}
                 tick={{ fontSize: 11, fill: isDark ? "rgba(255,255,255,0.45)" : "#6b7280" }}
                 axisLine={false}
                 tickLine={false}
-                width={52}
+                width={56}
               />
               <Tooltip
                 labelFormatter={(v) => dateFnsFormat(new Date(Number(v)), "MMM d, yyyy HH:mm")}

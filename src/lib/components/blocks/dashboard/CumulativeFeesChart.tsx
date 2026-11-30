@@ -24,6 +24,7 @@ import { Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
+import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -112,11 +113,11 @@ export function CumulativeFeesChart() {
                 tickLine={false}
               />
               <YAxis
-                tickFormatter={(v: number) => `${v.toFixed(2)}`}
+                tickFormatter={formatVolumeTick}
                 tick={{ fontSize: 11, fill: isDark ? "rgba(255,255,255,0.45)" : "#6b7280" }}
                 axisLine={false}
                 tickLine={false}
-                width={52}
+                width={56}
               />
               <Tooltip
                 labelFormatter={(v) => dateFnsFormat(new Date(Number(v)), "MMM d, yyyy HH:mm")}
