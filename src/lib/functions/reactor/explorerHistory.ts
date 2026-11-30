@@ -8,6 +8,7 @@ import { math, type GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
 import {
   decodeExplorerOraclePoint,
   getExplorerBoxHeight,
+  orderAndCheckContinuity,
   type ExplorerBox,
   type OraclePoint,
 } from "./historyReconstruction";
@@ -354,9 +355,21 @@ export async function fetchDeploymentHistoryInputs(
     fetchLatestBlockHeader(explorerApiUrl, fetchFn, retryOpts),
   ]);
 
-  const reactorBoxes = hasCache
-    ? mergeReactorBoxes(overlapPrefix, boxFetch.boxes, prefixLastGlobalIndex)
-    : boxFetch.boxes;
+  let activeBoxFetch = boxFetch;
+  let reactorBoxes = hasCache
+    ? mergeReactorBoxes(overlapPrefix, activeBoxFetch.boxes, prefixLastGlobalIndex)
+    : activeBoxFetch.boxes;
+
+  if (hasCache && overlapStart > 0 && orderAndCheckContinuity(reactorBoxes).incomplete) {
+    activeBoxFetch = await fetchAllBoxesByTokenPaginated(
+      explorerApiUrl,
+      deployment.tokens.nft.id,
+      fetchFn,
+      0,
+      retryOpts
+    );
+    reactorBoxes = activeBoxFetch.boxes;
+  }
 
   const minOracleHeight =
     cached && cached.oraclePoints.length > 0
@@ -390,7 +403,7 @@ export async function fetchDeploymentHistoryInputs(
     latestTimestamp: header.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
-    incomplete: boxFetch.incomplete || !oracleFetch.complete,
-    partialError: boxFetch.error ?? oracleFetch.error,
+    incomplete: activeBoxFetch.incomplete || !oracleFetch.complete,
+    partialError: activeBoxFetch.error ?? oracleFetch.error,
   };
 }

@@ -426,6 +426,110 @@ describe("B5 historyReconstruction", () => {
     expect(continuity.continuous[0].spentTransactionId).toBe("tx-1");
   });
 
+  it("uses positive offset (cachedCount - 3) on incremental refresh when 4+ boxes are cached and keeps prefix", async () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+    const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
+    const s3 = math.fission(s2, minFee, 25_000_000_000n, false).next;
+    const s4 = math.fission(s3, minFee, 10_000_000_000n, false).next;
+
+    const b0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const b1 = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, "tx-2");
+    const b2 = makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 300, "tx-3");
+    const b3Cached = makeSyntheticExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3", 400, null);
+    const b3Spent = makeSyntheticExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3", 400, "tx-4");
+    const b4 = makeSyntheticExplorerReactorBox(s4, 1_200_040, "tx-4", "box-4", 500, null);
+
+    const requestedOffsets: string[] = [];
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        const match = url.match(/offset=(\d+)/);
+        if (match) requestedOffsets.push(match[1]);
+        expect(url).toContain("offset=1");
+        return new Response(JSON.stringify({ items: [b1, b2, b3Spent, b4] }), { status: 200 });
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_200_040, timestamp: 1_700_000_000_000 }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const refreshed = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment,
+      mockFetch,
+      {
+        reactorBoxes: [b0, b1, b2, b3Cached],
+        oraclePoints: [{ height: 1_200_000, price: 1_500_000_000_000n }],
+        boxCount: 4,
+        lastGlobalIndex: 400,
+      }
+    );
+
+    expect(requestedOffsets).toEqual(["1"]);
+    expect(refreshed.incomplete).toBe(false);
+    expect(refreshed.reactorBoxes).toHaveLength(5);
+    expect(refreshed.reactorBoxes[0].boxId).toBe("box-0");
+    expect(refreshed.reactorBoxes[3].spentTransactionId).toBe("tx-4");
+    expect(refreshed.reactorBoxes[4].boxId).toBe("box-4");
+  });
+
+  it("refetches from offset 0 when a continuity gap sits before the last 3 cached boxes", async () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+    const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
+    const s3 = math.fission(s2, minFee, 25_000_000_000n, false).next;
+    const s4 = math.fission(s3, minFee, 10_000_000_000n, false).next;
+
+    // Cached prefix has a gap between b0 (spent by tx-1) and b1Corrupt (tx-wrong)
+    const b0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const b1Corrupt = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-wrong", "box-1-bad", 200, "tx-2");
+    const b1Clean = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, "tx-2");
+    const b2 = makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 300, "tx-3");
+    const b3 = makeSyntheticExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3", 400, "tx-4");
+    const b4 = makeSyntheticExplorerReactorBox(s4, 1_200_040, "tx-4", "box-4", 500, null);
+
+    const requestedOffsets: string[] = [];
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        const match = url.match(/offset=(\d+)/);
+        const offset = match?.[1] ?? "";
+        requestedOffsets.push(offset);
+        if (offset === "2") {
+          return new Response(JSON.stringify({ items: [b2, b3, b4] }), { status: 200 });
+        }
+        if (offset === "0") {
+          return new Response(JSON.stringify({ items: [b0, b1Clean, b2, b3, b4] }), { status: 200 });
+        }
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_200_040, timestamp: 1_700_000_000_000 }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const rebuilt = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment,
+      mockFetch,
+      {
+        reactorBoxes: [b0, b1Corrupt, b2, b3, b4],
+        oraclePoints: [{ height: 1_200_000, price: 1_500_000_000_000n }],
+        boxCount: 5,
+        lastGlobalIndex: 500,
+      }
+    );
+
+    expect(requestedOffsets).toEqual(["2", "0"]);
+    expect(rebuilt.incomplete).toBe(false);
+    expect(orderAndCheckContinuity(rebuilt.reactorBoxes).incomplete).toBe(false);
+    expect(rebuilt.reactorBoxes.map((b) => b.boxId)).toEqual(["box-0", "box-1", "box-2", "box-3", "box-4"]);
+  });
+
   it("retries HTTP 429/5xx and returns partial pages with incomplete=true on mid-pagination failure", async () => {
     const s0 = makeInitialState();
     const page1Boxes = Array.from({ length: 100 }, (_, i) =>
