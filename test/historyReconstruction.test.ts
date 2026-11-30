@@ -16,6 +16,7 @@ import {
   computeLastGlobalIndex,
   fetchAllBoxesByTokenPaginated,
   fetchDeploymentHistoryInputs,
+  fetchOraclePointsSince,
   fetchWithRetry,
   parseExplorerJson,
 } from "@/lib/functions/reactor/explorerHistory";
@@ -479,6 +480,61 @@ describe("B5 historyReconstruction", () => {
     ).rejects.toThrow("Explorer HTTP 404");
 
     expect(calls).toBe(1);
+  });
+
+  it("marks oracle pagination incomplete when a subsequent page fails", async () => {
+    const s0 = makeInitialState();
+    const reactorBox = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 10, null);
+    const oraclePage1: ExplorerBox[] = Array.from({ length: 100 }, (_, i) => ({
+      boxId: `oracle-${i}`,
+      transactionId: `otx-${i}`,
+      creationHeight: 1_200_200 - i,
+      settlementHeight: 1_200_200 - i,
+      value: "1000000",
+      assets: [{ tokenId: syntheticGoldDeployment.oraclePoolNft, amount: "1" }],
+      additionalRegisters: {
+        R4: { serializedValue: "058084af5f", sigmaType: "Long" },
+      },
+    }));
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        return new Response(JSON.stringify({ items: [reactorBox] }), { status: 200 });
+      }
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.oraclePoolNft}`)) {
+        if (url.includes("offset=0")) {
+          return new Response(JSON.stringify({ items: oraclePage1 }), { status: 200 });
+        }
+        return new Response("bad gateway", { status: 502 });
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_200_200, timestamp: 1_700_000_000_000 }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const direct = await fetchOraclePointsSince(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment.oraclePoolNft,
+      1_199_900,
+      mockFetch,
+      { maxTries: 2, baseDelayMs: 0 }
+    );
+    expect(direct.complete).toBe(false);
+    expect(direct.points).toHaveLength(100);
+    expect(direct.error).toContain("502");
+
+    const inputs = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment,
+      mockFetch,
+      undefined,
+      { maxTries: 2, baseDelayMs: 0 }
+    );
+    expect(inputs.incomplete).toBe(true);
+    expect(inputs.oraclePoints).toHaveLength(100);
+    expect(inputs.partialError).toContain("502");
   });
 
   it("preserves fission/fusion dilution when oracle is missing while zeroing oracle-dependent fees", () => {

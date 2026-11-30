@@ -208,7 +208,7 @@ export async function fetchOraclePointsSince(
   minHeight: number,
   fetchFn: typeof fetch = fetch,
   retryOpts?: RetryOptions
-): Promise<OraclePoint[]> {
+): Promise<{ points: OraclePoint[]; complete: boolean; error?: string }> {
   const base = explorerApiUrl.replace(/\/+$/, "");
   const byHeight = new Map<number, OraclePoint>();
   let offset = 0;
@@ -239,9 +239,17 @@ export async function fetchOraclePointsSince(
       offset += PAGE_SIZE;
     }
 
-    return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
-  } catch {
-    return Array.from(byHeight.values()).sort((a, b) => a.height - b.height);
+    return {
+      points: Array.from(byHeight.values()).sort((a, b) => a.height - b.height),
+      complete: true,
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Explorer oracle fetch failed";
+    return {
+      points: Array.from(byHeight.values()).sort((a, b) => a.height - b.height),
+      complete: false,
+      error: message,
+    };
   }
 }
 
@@ -358,7 +366,7 @@ export async function fetchDeploymentHistoryInputs(
             : header.height) - ORACLE_LOOKBACK_BLOCKS
         );
 
-  const newOraclePoints = await fetchOraclePointsSince(
+  const oracleFetch = await fetchOraclePointsSince(
     explorerApiUrl,
     deployment.oraclePoolNft,
     minOracleHeight,
@@ -368,8 +376,8 @@ export async function fetchDeploymentHistoryInputs(
 
   const oraclePoints =
     cached && cached.oraclePoints.length > 0
-      ? mergeOraclePoints(cached.oraclePoints, newOraclePoints)
-      : newOraclePoints;
+      ? mergeOraclePoints(cached.oraclePoints, oracleFetch.points)
+      : oracleFetch.points;
 
   return {
     reactorBoxes,
@@ -378,7 +386,7 @@ export async function fetchDeploymentHistoryInputs(
     latestTimestamp: header.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
-    incomplete: boxFetch.incomplete,
-    partialError: boxFetch.error,
+    incomplete: boxFetch.incomplete || !oracleFetch.complete,
+    partialError: boxFetch.error ?? oracleFetch.error,
   };
 }
