@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import React from "react";
 import { render, screen, cleanup } from "@testing-library/react";
 import { env } from "@/config/env";
+import { heightToTimestamp } from "@/lib/functions/reactor/explorerHistory";
 import { syntheticGoldDeployment } from "./setup";
 
 let mockUseGluonState = {
@@ -85,6 +86,8 @@ mock.module("next-themes", () => ({
 }));
 
 const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
+const { buildLeverageChartData } = await import("@/lib/components/blocks/dashboard/GaucLeverageChart");
+const { buildReserveRatioChartData } = await import("@/lib/components/blocks/dashboard/ReserveRatioChart");
 
 describe("B5 dashboard charts", () => {
   beforeEach(() => {
@@ -292,6 +295,70 @@ describe("B5 dashboard charts", () => {
       } finally {
         mutableEnv.yieldChartMinApy = origMinApy;
       }
+    });
+  });
+
+  describe("live point positioning (GaucLeverageChart & ReserveRatioChart)", () => {
+    it("positions live point with heightToTimestamp(anchor, liveHeight) and never duplicates an already-plotted height", () => {
+      const anchor = { height: 1_200_030, timestamp: 1_700_000_240_000 };
+      const snaps = [
+        {
+          height: 1_200_000,
+          timestamp: heightToTimestamp(anchor, 1_200_000),
+          ergValue: 1000,
+          neutronAmount: 100,
+          protonAmount: 100,
+          pegFactor: 1_000_000,
+          oraclePriceNanoErg: 1_500_000_000_000,
+          reserveRatioPct: 166.6,
+          protonLeverage: 2.4,
+          spentTxId: "tx-1",
+        },
+        {
+          height: 1_200_010,
+          timestamp: heightToTimestamp(anchor, 1_200_010),
+          ergValue: 1050,
+          neutronAmount: 100,
+          protonAmount: 100,
+          pegFactor: 1_000_000,
+          oraclePriceNanoErg: 1_500_000_000_000,
+          reserveRatioPct: 170.0,
+          protonLeverage: 2.5,
+          spentTxId: null,
+        },
+      ];
+
+      // 1. New live height (1_200_025) uses heightToTimestamp(anchor, 1_200_025)
+      const levNew = buildLeverageChartData(snaps, { height: 1_200_025, protonLeverage: 2.75 }, anchor, "ALL");
+      expect(levNew).toHaveLength(3);
+      expect(levNew[2].ts).toBe(heightToTimestamp(anchor, 1_200_025));
+      expect(levNew[2].leverage).toBe(2.75);
+
+      const rrNew = buildReserveRatioChartData(
+        snaps,
+        { height: 1_200_025, reserveRatio: 175.5, reserve: 1_100_000_000_000n },
+        anchor,
+        "ALL"
+      );
+      expect(rrNew).toHaveLength(3);
+      expect(rrNew[2].ts).toBe(heightToTimestamp(anchor, 1_200_025));
+      expect(rrNew[2].reserveRatio).toBe(175.5);
+
+      // 2. Duplicate height (1_200_010) replaces existing point instead of plotting twice
+      const levDup = buildLeverageChartData(snaps, { height: 1_200_010, protonLeverage: 2.9 }, anchor, "ALL");
+      expect(levDup).toHaveLength(2);
+      expect(levDup.filter((p) => p.height === 1_200_010)).toHaveLength(1);
+      expect(levDup[1].leverage).toBe(2.9);
+
+      const rrDup = buildReserveRatioChartData(
+        snaps,
+        { height: 1_200_010, reserveRatio: 172.34, reserve: 1_060_000_000_000n },
+        anchor,
+        "ALL"
+      );
+      expect(rrDup).toHaveLength(2);
+      expect(rrDup.filter((p) => p.height === 1_200_010)).toHaveLength(1);
+      expect(rrDup[1].reserveRatio).toBe(172.34);
     });
   });
 });

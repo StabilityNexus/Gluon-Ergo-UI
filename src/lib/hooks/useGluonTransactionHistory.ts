@@ -8,7 +8,10 @@
 import { useEffect, useState } from "react";
 import { env } from "@/config/env";
 import { useGluon } from "@/lib/hooks/useGluon";
-import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHistory";
+import {
+  fetchDeploymentHistoryInputs,
+  type HeaderAnchor,
+} from "@/lib/functions/reactor/explorerHistory";
 import {
   buildHistoricalSnapshots,
   type ExplorerBox,
@@ -20,6 +23,7 @@ export type { GluonBoxSnapshot };
 
 export interface UseGluonTransactionHistoryResult {
   snapshots: GluonBoxSnapshot[];
+  anchor: HeaderAnchor | null;
   loading: boolean;
   error: string | null;
   totalCount: number;
@@ -34,12 +38,19 @@ let nextRequestId = 1;
 interface CacheEntry {
   fetchedAt: number;
   snapshots: GluonBoxSnapshot[];
+  anchor?: HeaderAnchor;
   totalCount: number;
   incomplete?: boolean;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
   oraclePoints?: Array<{ height: number; price: string }>;
+}
+
+function deriveFallbackAnchor(snapshots: readonly GluonBoxSnapshot[]): HeaderAnchor | null {
+  if (snapshots.length === 0) return null;
+  const last = snapshots[snapshots.length - 1];
+  return { height: last.height, timestamp: last.timestamp };
 }
 
 function readCache(cacheKey: string): CacheEntry | null {
@@ -63,6 +74,7 @@ function writeCache(cacheKey: string, entry: CacheEntry): void {
 export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   const { deployment } = useGluon();
   const [snapshots, setSnapshots] = useState<GluonBoxSnapshot[]>([]);
+  const [anchor, setAnchor] = useState<HeaderAnchor | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
@@ -80,6 +92,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
         if (!cancelled) {
           setSnapshots(cached.snapshots);
+          setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
           setTotalCount(cached.totalCount);
           setIncomplete(Boolean(cached.incomplete));
           setStale(false);
@@ -90,6 +103,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
 
       if (cached && !cancelled) {
         setSnapshots(cached.snapshots);
+        setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
         setTotalCount(cached.totalCount);
         setIncomplete(Boolean(cached.incomplete));
       }
@@ -128,6 +142,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
 
         if (!cancelled) {
           setSnapshots(built.snapshots);
+          setAnchor(anchor);
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
           setError(partialError ?? null);
@@ -144,6 +159,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             snapshots: built.snapshots,
+            anchor,
             totalCount: built.snapshots.length,
             incomplete: isIncomplete,
             boxCount,
@@ -167,5 +183,5 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
     };
   }, [deployment]);
 
-  return { snapshots, loading, error, totalCount, incomplete, stale };
+  return { snapshots, anchor, loading, error, totalCount, incomplete, stale };
 }

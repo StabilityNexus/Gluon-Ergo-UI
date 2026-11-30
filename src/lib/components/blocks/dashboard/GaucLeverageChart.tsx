@@ -20,6 +20,8 @@ import { Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
+import { heightToTimestamp, type HeaderAnchor } from "@/lib/functions/reactor/explorerHistory";
+import type { GluonBoxSnapshot } from "@/lib/functions/reactor/historyReconstruction";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -35,41 +37,66 @@ const RANGE_MS: Record<TimeRange, number> = {
   ALL: Infinity,
 };
 
+export function buildLeverageChartData(
+  snapshots: readonly GluonBoxSnapshot[],
+  snapshot: { height: number; protonLeverage?: number } | null | undefined,
+  anchor: HeaderAnchor | null,
+  range: TimeRange
+): LeveragePoint[] {
+  const points: LeveragePoint[] = snapshots
+    .filter((s) => s.protonLeverage !== null && Number.isFinite(s.protonLeverage))
+    .map((s) => ({
+      ts: s.timestamp,
+      leverage: Number((s.protonLeverage ?? 0).toFixed(2)),
+      height: s.height,
+    }));
+
+  const effectiveAnchor =
+    anchor ??
+    (snapshots.length > 0
+      ? { height: snapshots[snapshots.length - 1].height, timestamp: snapshots[snapshots.length - 1].timestamp }
+      : null);
+
+  if (snapshot && snapshot.protonLeverage !== undefined && Number.isFinite(snapshot.protonLeverage)) {
+    const liveLeverage = Number(snapshot.protonLeverage.toFixed(2));
+    const liveTs = effectiveAnchor ? heightToTimestamp(effectiveAnchor, snapshot.height) : null;
+    const existingIdx = points.findIndex((p) => p.height === snapshot.height);
+
+    if (existingIdx >= 0) {
+      points[existingIdx] = {
+        ts: liveTs ?? points[existingIdx].ts,
+        leverage: liveLeverage,
+        height: snapshot.height,
+      };
+    } else if (liveTs !== null) {
+      points.push({
+        ts: liveTs,
+        leverage: liveLeverage,
+        height: snapshot.height,
+      });
+    }
+  }
+
+  if (range === "ALL" || points.length === 0) return points;
+  const latestTs = points[points.length - 1].ts;
+  const cutoff = latestTs - RANGE_MS[range];
+  const inRange = points.filter((p) => p.ts >= cutoff);
+  return inRange.length > 0 ? inRange : points;
+}
+
 export function GaucLeverageChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
-  const { snapshots, loading, error, incomplete } = useGluonTransactionHistory();
+  const { snapshots, anchor, loading, error, incomplete } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
   const protonName = deployment.tokens.proton.name;
 
-  const chartData = useMemo<LeveragePoint[]>(() => {
-    const points: LeveragePoint[] = snapshots
-      .filter((s) => s.protonLeverage !== null && Number.isFinite(s.protonLeverage))
-      .map((s) => ({
-        ts: s.timestamp,
-        leverage: Number((s.protonLeverage ?? 0).toFixed(2)),
-        height: s.height,
-      }));
-
-    if (snapshot && snapshot.protonLeverage !== undefined) {
-      const lastTs = points.length > 0 ? points[points.length - 1].ts + 120_000 : 0;
-      if (lastTs > 0) {
-        points.push({
-          ts: lastTs,
-          leverage: Number(snapshot.protonLeverage.toFixed(2)),
-          height: snapshot.height,
-        });
-      }
-    }
-
-    if (range === "ALL" || points.length === 0) return points;
-    const latestTs = points[points.length - 1].ts;
-    const cutoff = latestTs - RANGE_MS[range];
-    const inRange = points.filter((p) => p.ts >= cutoff);
-    return inRange.length > 0 ? inRange : points;
-  }, [snapshots, snapshot, range]);
+  const chartData = useMemo<LeveragePoint[]>(
+    () => buildLeverageChartData(snapshots, snapshot, anchor, range),
+    [snapshots, snapshot, anchor, range]
+  );
 
   return (
     <div className="mt-8 rounded-xl border border-border bg-card p-6">
