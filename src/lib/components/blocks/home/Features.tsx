@@ -62,10 +62,8 @@ const TokenFlow = ({
       case "ERG":
         return <ErgIcon {...iconProps} />;
       case stableSymbol:
-      case "GAU": // Legacy support
         return <NeutronIcon {...iconProps} />;
       case volatileSymbol:
-      case "GAUC": // Legacy support
         return <ProtonIcon {...iconProps} />;
     }
   };

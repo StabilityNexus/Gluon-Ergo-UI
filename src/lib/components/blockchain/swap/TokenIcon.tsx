@@ -23,13 +23,10 @@ export function TokenIcon({ symbol, className = "h-6 w-6" }: TokenIconProps) {
     case "ERG":
       return <ErgIcon className={cn("text-blue-500 flex-shrink-0", className)} />;
     case stableSymbol:
-    case "GAU":
       return <NeutronIcon className={cn("flex-shrink-0", className)} />;
     case volatileSymbol:
-    case "GAUC":
       return <ProtonIcon className={cn("flex-shrink-0", className)} />;
     case pairSymbol:
-    case "GAU-GAUC":
       return <NeutronProtonIcon className={cn("flex-shrink-0", className)} />;
     default:
       return null;
