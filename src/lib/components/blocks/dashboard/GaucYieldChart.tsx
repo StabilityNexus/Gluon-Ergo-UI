@@ -80,9 +80,13 @@ export function GaucYieldChart() {
     return inRange.length > 0 ? inRange : series;
   }, [points, snapshots, range]);
 
-  const latestYield = chartData.length > 0 ? chartData[chartData.length - 1].cumulativeYieldPct : 0;
+  const hasMeasuredYield = !loading && chartData.length > 0;
+  const latestYield = hasMeasuredYield ? chartData[chartData.length - 1].cumulativeYieldPct : null;
   const hiddenByThreshold =
-    env.yieldChartMinApy !== undefined && latestYield < env.yieldChartMinApy;
+    env.yieldChartMinApy !== undefined &&
+    latestYield !== null &&
+    Number.isFinite(latestYield) &&
+    latestYield < env.yieldChartMinApy;
 
   if (hiddenByThreshold) {
     return null;

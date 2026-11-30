@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import React from "react";
 import { render, screen, cleanup } from "@testing-library/react";
+import { env } from "@/config/env";
 import { syntheticGoldDeployment } from "./setup";
 
 let mockUseGluonState = {
@@ -229,6 +230,68 @@ describe("B5 dashboard charts", () => {
       expect(screen.queryByText("Calculating fee yield…")).toBeNull();
       expect(screen.queryByText("No historical fee yield data available")).toBeNull();
       expect(container.querySelector(".recharts-responsive-container")).toBeTruthy();
+    });
+
+    it("hides only when a valid measured yield is below env.yieldChartMinApy, keeping loading/error/empty visible", () => {
+      const mutableEnv = env as { yieldChartMinApy?: number };
+      const origMinApy = mutableEnv.yieldChartMinApy;
+      mutableEnv.yieldChartMinApy = 5;
+
+      try {
+        // Loading with no measurement -> stays visible
+        mockTxHistory = { ...mockTxHistory, loading: true, snapshots: [] };
+        const loadingRender = render(<GaucYieldChart />);
+        expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+        loadingRender.unmount();
+
+        // Error with no measurement -> stays visible
+        mockTxHistory = { ...mockTxHistory, loading: false, error: "Network error", snapshots: [] };
+        const errorRender = render(<GaucYieldChart />);
+        expect(screen.getByText("Network error")).toBeTruthy();
+        errorRender.unmount();
+
+        // Measured yield 0.2% < 5% -> hidden
+        mockFeeBreakdown = {
+          ...mockFeeBreakdown,
+          points: [
+            {
+              height: 1_200_010,
+              timestamp: 1_700_000_000_000,
+              total: 2,
+              fission: 2,
+              fusion: 0,
+              oracle: 0,
+              transmuteNeutronToProton: 0,
+              transmuteProtonToNeutron: 0,
+              estTransmuteNeutronToProton: 0,
+              estTransmuteProtonToNeutron: 0,
+            },
+          ],
+        };
+        mockTxHistory = {
+          ...mockTxHistory,
+          loading: false,
+          error: null,
+          snapshots: [
+            {
+              height: 1_200_010,
+              timestamp: 1_700_000_000_000,
+              ergValue: 1000,
+              neutronAmount: 100,
+              protonAmount: 100,
+              pegFactor: 1_000_000,
+              oraclePriceNanoErg: 1_500_000_000_000,
+              reserveRatioPct: 166.6,
+              protonLeverage: 2.5,
+              spentTxId: null,
+            },
+          ],
+        };
+        const { container } = render(<GaucYieldChart />);
+        expect(container.firstChild).toBeNull();
+      } finally {
+        mutableEnv.yieldChartMinApy = origMinApy;
+      }
     });
   });
 });
