@@ -93,6 +93,20 @@ export function buildReserveRatioChartData(
   return inRange.length > 0 ? inRange : points;
 }
 
+export function resolveMarkerX(
+  markerHeight: number,
+  markerTimestamp: number,
+  anchor: HeaderAnchor | null,
+  snapshots: readonly GluonBoxSnapshot[]
+): number {
+  const effectiveAnchor =
+    anchor ??
+    (snapshots.length > 0
+      ? { height: snapshots[snapshots.length - 1].height, timestamp: snapshots[snapshots.length - 1].timestamp }
+      : null);
+  return effectiveAnchor ? heightToTimestamp(effectiveAnchor, markerHeight) : markerTimestamp;
+}
+
 export function ReserveRatioChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
@@ -198,7 +212,7 @@ export function ReserveRatioChart() {
               {markers.map((m) => (
                 <ReferenceLine
                   key={`${m.category}-${m.height}`}
-                  x={m.timestamp}
+                  x={resolveMarkerX(m.height, m.timestamp, anchor, snapshots)}
                   stroke={m.category === "adjustPeg" ? "#a855f7" : "#38bdf8"}
                   strokeDasharray="3 3"
                   label={{

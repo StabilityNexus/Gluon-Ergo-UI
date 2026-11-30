@@ -87,7 +87,7 @@ mock.module("next-themes", () => ({
 
 const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
 const { buildLeverageChartData } = await import("@/lib/components/blocks/dashboard/GaucLeverageChart");
-const { ReserveRatioChart, buildReserveRatioChartData } = await import(
+const { ReserveRatioChart, buildReserveRatioChartData, resolveMarkerX } = await import(
   "@/lib/components/blocks/dashboard/ReserveRatioChart"
 );
 
@@ -401,6 +401,33 @@ describe("B5 dashboard charts", () => {
       render(<ReserveRatioChart />);
       expect(screen.queryByText(/Current:/)).toBeNull();
       expect(screen.getByText(/Last recorded: 165\.4%/)).toBeTruthy();
+    });
+
+    it("gives a chart point and a protocol marker for the same block height identical X via heightToTimestamp", () => {
+      const anchor = { height: 1_200_050, timestamp: 1_700_000_600_000 };
+      const blockHeight = 1_200_020;
+      const pointTs = heightToTimestamp(anchor, blockHeight);
+      const snaps = [
+        {
+          height: blockHeight,
+          timestamp: pointTs,
+          ergValue: 1000,
+          neutronAmount: 100,
+          protonAmount: 100,
+          pegFactor: 1_000_000,
+          oraclePriceNanoErg: 1_500_000_000_000,
+          reserveRatioPct: 166.6,
+          protonLeverage: 2.5,
+          spentTxId: null,
+        },
+      ];
+
+      const data = buildReserveRatioChartData(snaps, null, anchor, "ALL");
+      const markerX = resolveMarkerX(blockHeight, 1_699_000_000_000, anchor, snaps);
+
+      expect(data).toHaveLength(1);
+      expect(markerX).toBe(data[0].ts);
+      expect(markerX).toBe(pointTs);
     });
   });
 });
