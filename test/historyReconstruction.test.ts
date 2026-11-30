@@ -27,6 +27,7 @@ import {
   findNearestOraclePrice,
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
+  reconstructTransitionFee,
   type ExplorerBox,
 } from "@/lib/functions/reactor/historyReconstruction";
 import { syntheticGoldDeployment } from "./setup";
@@ -453,5 +454,43 @@ describe("B5 historyReconstruction", () => {
     expect(result.incomplete).toBe(true);
     expect(result.boxes).toHaveLength(100);
     expect(result.error).toContain("502");
+  });
+
+  it("preserves fission/fusion dilution when oracle is missing while zeroing oracle-dependent fees", () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const oracleNano = 1_500_000_000_000n;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+    const s2 = math.fusion(s1, minFee, 50_000_000_000n, false).next;
+    const s3 = math.betaDecayPlus(s2, minFee, oracleNano, 10_000_000n, 1_200_030, false).next;
+
+    const d0 = decodeExplorerReactorBox(makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0"), syntheticGoldDeployment)!;
+    const d1 = decodeExplorerReactorBox(makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1"), syntheticGoldDeployment)!;
+    const d2 = decodeExplorerReactorBox(makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2"), syntheticGoldDeployment)!;
+    const d3 = decodeExplorerReactorBox(makeSyntheticExplorerReactorBox(s3, 1_200_030, "tx-3", "box-3"), syntheticGoldDeployment)!;
+
+    // 100 ERG fission with no oracle: 0.5 dev + 0.1 dilution = 0.6 ERG total
+    const fissionNoOracle = reconstructTransitionFee(d0, d1, 0n, syntheticGoldDeployment, 1_700_000_000_000);
+    expect(fissionNoOracle.priceUnavailable).toBe(true);
+    expect(fissionNoOracle.isEstimate).toBe(false);
+    expect(fissionNoOracle.devFeeErg).toBeCloseTo(0.5, 9);
+    expect(fissionNoOracle.dilutionValueErg).toBeCloseTo(0.1, 9);
+    expect(fissionNoOracle.oracleFeeErg).toBe(0);
+    expect(fissionNoOracle.totalFeeErg).toBeCloseTo(0.6, 9);
+
+    // 50 ERG fusion with no oracle: keeps dev + dilution
+    const fusionNoOracle = reconstructTransitionFee(d1, d2, 0n, syntheticGoldDeployment, 1_700_000_000_000);
+    expect(fusionNoOracle.priceUnavailable).toBe(true);
+    expect(fusionNoOracle.isEstimate).toBe(false);
+    expect(fusionNoOracle.devFeeErg).toBeCloseTo(0.24875, 9);
+    expect(fusionNoOracle.dilutionValueErg).toBeCloseTo(0.251256281, 9);
+    expect(fusionNoOracle.totalFeeErg).toBeCloseTo(0.500006281, 9);
+
+    // Beta decay with no oracle: dev fee only
+    const betaNoOracle = reconstructTransitionFee(d2, d3, 0n, syntheticGoldDeployment, 1_700_000_000_000);
+    expect(betaNoOracle.priceUnavailable).toBe(true);
+    expect(betaNoOracle.dilutionValueErg).toBe(0);
+    expect(betaNoOracle.oracleFeeErg).toBe(0);
+    expect(betaNoOracle.totalFeeErg).toBe(betaNoOracle.devFeeErg);
   });
 });

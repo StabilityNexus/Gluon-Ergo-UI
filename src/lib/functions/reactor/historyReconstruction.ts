@@ -410,22 +410,6 @@ export function reconstructTransitionFee(
   const devFeeNano = rawDevDelta > 0n ? rawDevDelta : 0n;
   const devFeeErg = nanoToErgNumber(devFeeNano);
 
-  if (oracleNano <= 0n) {
-    return {
-      height: curr.height,
-      timestamp,
-      txId: curr.txId,
-      category,
-      devFeeErg,
-      dilutionValueErg: 0,
-      oracleFeeErg: 0,
-      totalFeeErg: devFeeErg,
-      isEstimate: false,
-      priceUnavailable: true,
-    };
-  }
-
-  const snap = math.snapshot(prev.state, deployment.minFee, oracleNano);
   let dilutionNano = 0n;
   let oracleFeeNano = 0n;
   let isEstimate = false;
@@ -440,7 +424,27 @@ export function reconstructTransitionFee(
     if (ergRemoved > 0n) {
       dilutionNano = (ergRemoved * math.PHI_FUSION) / (math.ONE - math.PHI_FUSION);
     }
-  } else if (category === "transmuteProtonToNeutron") {
+  }
+
+  if (oracleNano <= 0n) {
+    const dilutionValueErg = nanoToErgNumber(dilutionNano);
+    return {
+      height: curr.height,
+      timestamp,
+      txId: curr.txId,
+      category,
+      devFeeErg,
+      dilutionValueErg,
+      oracleFeeErg: 0,
+      totalFeeErg: devFeeErg + dilutionValueErg,
+      isEstimate: false,
+      priceUnavailable: true,
+    };
+  }
+
+  const snap = math.snapshot(prev.state, deployment.minFee, oracleNano);
+
+  if (category === "transmuteProtonToNeutron") {
     const protonsIn = curr.state.protons - prev.state.protons;
     if (protonsIn > 0n) {
       const result = math.betaDecayPlus(
