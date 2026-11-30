@@ -493,4 +493,38 @@ describe("B5 historyReconstruction", () => {
     expect(betaNoOracle.oracleFeeErg).toBe(0);
     expect(betaNoOracle.totalFeeErg).toBe(betaNoOracle.devFeeErg);
   });
+
+  it("stops at the first undecodable box and marks incomplete=true without combining A->C", () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+    const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
+
+    const boxA = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 10, "tx-1");
+    const boxBCorrupt: ExplorerBox = {
+      ...makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 20, "tx-2"),
+      additionalRegisters: { R4: { serializedValue: "deadbeef", sigmaType: "(Long, Long)" } },
+    };
+    const boxC = makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 30, null);
+
+    const feeRes = reconstructHistoryAndFees(
+      [boxA, boxBCorrupt, boxC],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_020,
+      1_700_000_000_000
+    );
+    expect(feeRes.incomplete).toBe(true);
+    expect(feeRes.transitions).toHaveLength(0);
+
+    const snapRes = buildHistoricalSnapshots(
+      [boxA, boxBCorrupt, boxC],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_020,
+      1_700_000_000_000
+    );
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.snapshots).toHaveLength(1);
+  });
 });

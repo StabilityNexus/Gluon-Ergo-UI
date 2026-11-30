@@ -277,10 +277,14 @@ export function buildHistoricalSnapshots(
   const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const snapshots: GluonBoxSnapshot[] = [];
+  let hasUndecodable = false;
 
   for (const rawBox of continuous) {
     const decoded = decodeExplorerReactorBox(rawBox, deployment);
-    if (!decoded) continue;
+    if (!decoded) {
+      hasUndecodable = true;
+      break;
+    }
 
     const oracleNano = findNearestOraclePrice(sortedOracle, decoded.height);
     let reserveRatioPct: number | null = null;
@@ -313,7 +317,7 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  return { snapshots, incomplete };
+  return { snapshots, incomplete: incomplete || hasUndecodable };
 }
 
 /**
@@ -521,9 +525,17 @@ export function reconstructHistoryAndFees(
 } {
   const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
-  const decodedBoxes = continuous
-    .map((b) => decodeExplorerReactorBox(b, deployment))
-    .filter((d): d is DecodedReactorBox => d !== null);
+  const decodedBoxes: DecodedReactorBox[] = [];
+  let hasUndecodable = false;
+
+  for (const rawBox of continuous) {
+    const decoded = decodeExplorerReactorBox(rawBox, deployment);
+    if (!decoded) {
+      hasUndecodable = true;
+      break;
+    }
+    decodedBoxes.push(decoded);
+  }
 
   const transitions: TransitionFee[] = [];
   const markers: ProtocolEventMarker[] = [];
@@ -583,5 +595,5 @@ export function reconstructHistoryAndFees(
     });
   }
 
-  return { transitions, points, markers, incomplete };
+  return { transitions, points, markers, incomplete: incomplete || hasUndecodable };
 }
