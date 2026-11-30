@@ -27,6 +27,8 @@ export interface UseGluonTransactionHistoryResult {
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const latestRequestIdByKey = new Map<string, number>();
+let nextRequestId = 1;
 
 interface CacheEntry {
   fetchedAt: number;
@@ -68,6 +70,8 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   useEffect(() => {
     let cancelled = false;
     const cacheKey = `gluon_box_history_v10:${deployment.name}`;
+    const requestId = nextRequestId++;
+    latestRequestIdByKey.set(cacheKey, requestId);
 
     async function load() {
       const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
@@ -127,7 +131,12 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setLoading(false);
         }
 
-        if (typeof window !== "undefined" && !fetchIncomplete) {
+        if (
+          typeof window !== "undefined" &&
+          !cancelled &&
+          !fetchIncomplete &&
+          latestRequestIdByKey.get(cacheKey) === requestId
+        ) {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             snapshots: built.snapshots,

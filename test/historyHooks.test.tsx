@@ -180,4 +180,100 @@ describe("B5 history hooks", () => {
       txHistoryResult!.snapshots[1].timestamp
     );
   });
+
+  it("prevents an older overlapping load that resolves last from overwriting a newer cache entry", async () => {
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, syntheticGoldDeployment.minFee, 100_000_000_000n, false).next;
+    const b0 = makeSyntheticBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const b1 = makeSyntheticBox(s1, 1_200_010, "tx-1", "box-1", 200, null);
+    const b0Only = makeSyntheticBox(s0, 1_200_000, "tx-0", "box-0", 100, null);
+    const oracleBox: ExplorerBox = {
+      boxId: "oracle-1",
+      transactionId: "otx-1",
+      creationHeight: 1_200_000,
+      settlementHeight: 1_200_000,
+      value: "1000000",
+      assets: [{ tokenId: syntheticGoldDeployment.oraclePoolNft, amount: "1" }],
+      additionalRegisters: {
+        R4: { serializedValue: "058084af5f", sigmaType: "Long" },
+      },
+    };
+
+    let resolveOlderBoxes!: (res: Response) => void;
+    const olderBoxesPromise = new Promise<Response>((resolve) => {
+      resolveOlderBoxes = resolve;
+    });
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        return olderBoxesPromise;
+      }
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.oraclePoolNft}`)) {
+        return new Response(JSON.stringify({ items: [oracleBox] }), { status: 200 });
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(
+          JSON.stringify({ items: [{ height: 1_200_010, timestamp: 1_700_000_000_000 }] }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const client = new FakeGluonClient("healthy");
+    (client as unknown as { deployment: typeof syntheticGoldDeployment }).deployment = syntheticGoldDeployment;
+
+    function TxOnlyConsumer() {
+      const res = useGluonTransactionHistory();
+      return <span data-testid="count">{res.snapshots.length}</span>;
+    }
+
+    const first = render(
+      <GluonProvider client={client as unknown as GluonClient}>
+        <TxOnlyConsumer />
+      </GluonProvider>
+    );
+    first.unmount();
+
+    // Start newer request and let it resolve first with 2 boxes
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.tokens.nft.id}`)) {
+        return new Response(JSON.stringify({ items: [b0, b1] }), { status: 200 });
+      }
+      if (url.includes(`/boxes/byTokenId/${syntheticGoldDeployment.oraclePoolNft}`)) {
+        return new Response(JSON.stringify({ items: [oracleBox] }), { status: 200 });
+      }
+      if (url.includes("/blocks/headers")) {
+        return new Response(
+          JSON.stringify({ items: [{ height: 1_200_010, timestamp: 1_700_000_000_000 }] }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const cacheKey = `gluon_box_history_v10:${syntheticGoldDeployment.name}`;
+    render(
+      <GluonProvider client={client as unknown as GluonClient}>
+        <TxOnlyConsumer />
+      </GluonProvider>
+    );
+
+    await waitFor(() => {
+      const raw = window.localStorage.getItem(cacheKey);
+      expect(raw).not.toBeNull();
+      const parsed = JSON.parse(raw!) as { snapshots: unknown[] };
+      expect(parsed.snapshots).toHaveLength(2);
+    });
+
+    const newerRaw = window.localStorage.getItem(cacheKey);
+
+    // Now resolve the older request with stale 1-box data
+    resolveOlderBoxes(new Response(JSON.stringify({ items: [b0Only] }), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(window.localStorage.getItem(cacheKey)).toBe(newerRaw);
+  });
 });

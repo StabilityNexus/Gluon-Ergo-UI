@@ -30,6 +30,8 @@ export interface UseGluonFeeBreakdownResult {
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const latestRequestIdByKey = new Map<string, number>();
+let nextRequestId = 1;
 
 interface CacheEntry {
   fetchedAt: number;
@@ -73,6 +75,8 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
   useEffect(() => {
     let cancelled = false;
     const cacheKey = `gluon_fee_breakdown_v10:${deployment.name}`;
+    const requestId = nextRequestId++;
+    latestRequestIdByKey.set(cacheKey, requestId);
 
     async function load() {
       const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
@@ -135,7 +139,12 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setLoading(false);
         }
 
-        if (typeof window !== "undefined" && !fetchIncomplete) {
+        if (
+          typeof window !== "undefined" &&
+          !cancelled &&
+          !fetchIncomplete &&
+          latestRequestIdByKey.get(cacheKey) === requestId
+        ) {
           writeCache(cacheKey, {
             fetchedAt: Date.now(),
             ...result,
