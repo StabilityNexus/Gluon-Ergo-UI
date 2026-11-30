@@ -351,15 +351,15 @@ describe("B5 historyReconstruction", () => {
     const s2 = math.fission(s1, minFee, 50_000_000_000n, false).next;
 
     const b0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
-    const b1 = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, "tx-missing");
-    const b2 = makeSyntheticExplorerReactorBox(s2, 1_200_020, "tx-2", "box-2", 300, null);
+    const b1 = makeSyntheticExplorerReactorBox(s1, 1_200_000, "tx-1", "box-1", 200, "tx-missing");
+    const b2 = makeSyntheticExplorerReactorBox(s2, 1_200_000, "tx-2", "box-2", 300, null);
 
-    // Pass out-of-order to verify globalIndex sorting
+    // Pass out-of-order to verify globalIndex sorting (same height, distinct globalIndex)
     const res = reconstructHistoryAndFees(
       [b2, b0, b1],
       oraclePoints,
       syntheticGoldDeployment,
-      1_200_020,
+      1_200_000,
       1_700_000_000_000
     );
     expect(res.incomplete).toBe(true);
@@ -370,7 +370,7 @@ describe("B5 historyReconstruction", () => {
       [b2, b0, b1],
       oraclePoints,
       syntheticGoldDeployment,
-      1_200_020,
+      1_200_000,
       1_700_000_000_000
     );
     expect(snapRes.incomplete).toBe(true);
