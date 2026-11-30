@@ -40,20 +40,24 @@ export async function fetchWithRetry(
   let lastError: Error | null = null;
 
   for (let attempt = 0; attempt < maxTries; attempt++) {
+    let res: Response;
     try {
-      const res = await fetchFn(url);
-      if (res.ok) return res;
-
-      const retryable = res.status === 429 || res.status >= 500;
-      lastError = new Error(`Explorer HTTP ${res.status}`);
-      if (!retryable || attempt === maxTries - 1) {
-        throw lastError;
-      }
+      res = await fetchFn(url);
     } catch (err: unknown) {
       lastError = err instanceof Error ? err : new Error(String(err));
       if (attempt === maxTries - 1) {
         throw lastError;
       }
+      await sleep(baseDelayMs * Math.pow(2, attempt));
+      continue;
+    }
+
+    if (res.ok) return res;
+
+    const retryable = res.status === 429 || res.status >= 500;
+    lastError = new Error(`Explorer HTTP ${res.status}`);
+    if (!retryable || attempt === maxTries - 1) {
+      throw lastError;
     }
 
     await sleep(baseDelayMs * Math.pow(2, attempt));

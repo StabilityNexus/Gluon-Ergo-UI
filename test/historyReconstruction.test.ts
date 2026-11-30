@@ -16,6 +16,7 @@ import {
   computeLastGlobalIndex,
   fetchAllBoxesByTokenPaginated,
   fetchDeploymentHistoryInputs,
+  fetchWithRetry,
   parseExplorerJson,
 } from "@/lib/functions/reactor/explorerHistory";
 import {
@@ -454,6 +455,23 @@ describe("B5 historyReconstruction", () => {
     expect(result.incomplete).toBe(true);
     expect(result.boxes).toHaveLength(100);
     expect(result.error).toContain("502");
+  });
+
+  it("does not retry non-retryable 4xx responses such as 404", async () => {
+    let calls = 0;
+    const mockFetch = (async () => {
+      calls++;
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      fetchWithRetry("https://api.ergoplatform.com/api/v1/boxes/missing", mockFetch, {
+        maxTries: 4,
+        baseDelayMs: 0,
+      })
+    ).rejects.toThrow("Explorer HTTP 404");
+
+    expect(calls).toBe(1);
   });
 
   it("preserves fission/fusion dilution when oracle is missing while zeroing oracle-dependent fees", () => {
