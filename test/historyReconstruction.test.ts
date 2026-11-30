@@ -179,6 +179,13 @@ describe("B5 historyReconstruction", () => {
     expect(parsed.assets[0].amount).toBe("1000000000000000123");
   });
 
+  it("parseExplorerJson decodes escaped property names before matching BIGINT_JSON_KEYS", () => {
+    const raw = '{"\\u0061mount":9007199254740993,"\\u0076alue":9007199254740995}';
+    const parsed = parseExplorerJson<{ amount: string; value: string }>(raw);
+    expect(parsed.amount).toBe("9007199254740993");
+    expect(parsed.value).toBe("9007199254740995");
+  });
+
   it("decodes oracle box and matches nearest oracle price by height", () => {
     const oracleBox: ExplorerBox = {
       boxId: "oracle-1",

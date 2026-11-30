@@ -115,7 +115,12 @@ export function parseExplorerJson<T>(rawText: string): T {
     const strToken = rawText.slice(strStart, i);
     out += strToken;
 
-    const keyName = strToken.slice(1, -1);
+    let keyName: string;
+    try {
+      keyName = JSON.parse(strToken) as string;
+    } catch {
+      continue;
+    }
     if (!BIGINT_JSON_KEYS.has(keyName)) continue;
 
     // Look ahead for ':' after optional whitespace
