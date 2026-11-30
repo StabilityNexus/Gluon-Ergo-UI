@@ -8,10 +8,14 @@ import { math, type GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
 import {
   decodeExplorerOraclePoint,
   getExplorerBoxHeight,
+  heightToTimestamp,
   orderAndCheckContinuity,
   type ExplorerBox,
+  type HeaderAnchor,
   type OraclePoint,
 } from "./historyReconstruction";
+
+export { heightToTimestamp, type HeaderAnchor };
 
 const PAGE_SIZE = 100;
 /** SDK's oracle-staleness window (MAX_ORACLE_AGE = 35 blocks) plus one block buffer. */
@@ -321,6 +325,7 @@ export function computeLastGlobalIndex(boxes: readonly ExplorerBox[]): number {
 export interface DeploymentHistoryInputs {
   reactorBoxes: ExplorerBox[];
   oraclePoints: OraclePoint[];
+  anchor: HeaderAnchor;
   latestHeight: number;
   latestTimestamp: number;
   boxCount: number;
@@ -432,11 +437,17 @@ async function runFetchDeploymentHistoryInputs(
         : [...cached.oraclePoints]
       : oracleFetch.points;
 
+  const anchor: HeaderAnchor = {
+    height: header.height,
+    timestamp: header.timestamp,
+  };
+
   return {
     reactorBoxes,
     oraclePoints,
-    latestHeight: header.height,
-    latestTimestamp: header.timestamp,
+    anchor,
+    latestHeight: anchor.height,
+    latestTimestamp: anchor.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
     incomplete: activeBoxFetch.incomplete || !oracleFetch.complete,

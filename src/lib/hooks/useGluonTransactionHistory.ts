@@ -103,8 +103,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
         const {
           reactorBoxes,
           oraclePoints,
-          latestHeight,
-          latestTimestamp,
+          anchor,
           boxCount,
           lastGlobalIndex,
           incomplete: fetchIncomplete,
@@ -115,8 +114,8 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           reactorBoxes,
           oraclePoints,
           deployment,
-          latestHeight,
-          latestTimestamp
+          anchor.height,
+          anchor.timestamp
         );
         const isIncomplete = built.incomplete || fetchIncomplete;
 

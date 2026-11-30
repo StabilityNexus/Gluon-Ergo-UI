@@ -12,6 +12,9 @@ import { math, reactorRegisters, type GluonClient, type ReactorState } from "@st
 import { GluonProvider } from "@/lib/providers/GluonProvider";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
+import {
+  heightToTimestamp,
+} from "@/lib/functions/reactor/explorerHistory";
 import type { ExplorerBox } from "@/lib/functions/reactor/historyReconstruction";
 import { FakeGluonClient } from "./fakeClient";
 import { syntheticGoldDeployment } from "./setup";
@@ -167,5 +170,14 @@ describe("B5 history hooks", () => {
     expect(headerCalls).toBe(1);
     expect(txHistoryResult!.snapshots).toHaveLength(2);
     expect(feeBreakdownResult!.points).toHaveLength(1);
+
+    // Both hooks derive identical timestamps from the single header anchor via heightToTimestamp
+    const expectedAnchor = { height: 1_200_010, timestamp: 1_700_000_000_000 };
+    expect(txHistoryResult!.snapshots[1].timestamp).toBe(
+      heightToTimestamp(expectedAnchor, 1_200_010)
+    );
+    expect(feeBreakdownResult!.points[0].timestamp).toBe(
+      txHistoryResult!.snapshots[1].timestamp
+    );
   });
 });

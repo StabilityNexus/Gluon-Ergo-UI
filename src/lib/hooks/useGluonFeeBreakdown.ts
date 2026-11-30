@@ -110,8 +110,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
         const {
           reactorBoxes,
           oraclePoints,
-          latestHeight,
-          latestTimestamp,
+          anchor,
           boxCount,
           lastGlobalIndex,
           incomplete: fetchIncomplete,
@@ -122,8 +121,8 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           reactorBoxes,
           oraclePoints,
           deployment,
-          latestHeight,
-          latestTimestamp
+          anchor.height,
+          anchor.timestamp
         );
         const isIncomplete = result.incomplete || fetchIncomplete;
 

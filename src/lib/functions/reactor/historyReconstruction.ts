@@ -223,6 +223,11 @@ export function findNearestOraclePrice(
   return best >= 0 ? oraclePoints[best].price : 0n;
 }
 
+export interface HeaderAnchor {
+  height: number;
+  timestamp: number;
+}
+
 /**
  * Approximates block timestamp from latest chain tip (120s target block time).
  */
@@ -232,6 +237,13 @@ export function approximateTimestamp(
   latestTimestampMs: number
 ): number {
   return latestTimestampMs - (latestHeight - boxHeight) * 120_000;
+}
+
+/**
+ * Converts a block height to an approximate timestamp in milliseconds using a single header anchor.
+ */
+export function heightToTimestamp(anchor: HeaderAnchor, height: number): number {
+  return approximateTimestamp(height, anchor.height, anchor.timestamp);
 }
 
 /**
@@ -282,6 +294,7 @@ export function buildHistoricalSnapshots(
 ): { snapshots: GluonBoxSnapshot[]; incomplete: boolean } {
   const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
+  const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   const snapshots: GluonBoxSnapshot[] = [];
   let hasUndecodable = false;
 
@@ -307,7 +320,7 @@ export function buildHistoricalSnapshots(
 
     snapshots.push({
       height: decoded.height,
-      timestamp: approximateTimestamp(decoded.height, latestHeight, latestTimestampMs),
+      timestamp: heightToTimestamp(anchor, decoded.height),
       ergValue: nanoToErgNumber(decoded.state.value),
       neutronAmount: Number(
         formatUnits(decoded.state.totalNeutrons - decoded.state.neutrons, deployment.tokens.neutron.decimals)
@@ -555,11 +568,12 @@ export function reconstructHistoryAndFees(
   let cumEstNtoP = 0;
   let cumEstPtoN = 0;
 
+  const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   for (let i = 1; i < decodedBoxes.length; i++) {
     const prev = decodedBoxes[i - 1];
     const curr = decodedBoxes[i];
     const oracleNano = findNearestOraclePrice(sortedOracle, curr.height);
-    const ts = approximateTimestamp(curr.height, latestHeight, latestTimestampMs);
+    const ts = heightToTimestamp(anchor, curr.height);
     const fee = reconstructTransitionFee(prev, curr, oracleNano, deployment, ts);
     transitions.push(fee);
 
