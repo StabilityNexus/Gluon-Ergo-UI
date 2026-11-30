@@ -174,7 +174,7 @@ export function ReserveRatioChart() {
 
       {loading && chartData.length === 0 ? (
         <div className="flex h-[280px] items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <Loader2 className="h-5 w-5 motion-safe:animate-spin" />
           <span className="text-sm">Loading reserve ratio history…</span>
         </div>
       ) : error && chartData.length === 0 ? (
