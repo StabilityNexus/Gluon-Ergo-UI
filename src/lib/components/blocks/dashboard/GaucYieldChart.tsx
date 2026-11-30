@@ -46,12 +46,14 @@ export function GaucYieldChart() {
     loading: feesLoading,
     error: feesError,
     incomplete: feesIncomplete,
+    stale: feesStale,
   } = useGluonFeeBreakdown();
   const {
     snapshots,
     loading: historyLoading,
     error: historyError,
     incomplete: historyIncomplete,
+    stale: historyStale,
   } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -59,6 +61,7 @@ export function GaucYieldChart() {
   const loading = feesLoading || historyLoading;
   const error = feesError ?? historyError;
   const incomplete = feesIncomplete || historyIncomplete;
+  const stale = feesStale || historyStale;
 
   const protonName = deployment.tokens.proton.name;
 
@@ -105,6 +108,11 @@ export function GaucYieldChart() {
             {incomplete && (
               <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
                 Partial history shown{error ? ` (${error})` : ""}
+              </p>
+            )}
+            {!incomplete && chartData.length > 0 && (stale || error) && (
+              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                Showing cached data — refresh failed{error ? `: ${error}` : ""}
               </p>
             )}
           </div>

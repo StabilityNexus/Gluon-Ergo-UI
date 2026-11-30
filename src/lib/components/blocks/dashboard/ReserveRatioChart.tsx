@@ -110,7 +110,7 @@ export function resolveMarkerX(
 export function ReserveRatioChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
-  const { snapshots, anchor, loading, error, incomplete } = useGluonTransactionHistory();
+  const { snapshots, anchor, loading, error, incomplete, stale } = useGluonTransactionHistory();
   const { markers } = useGluonFeeBreakdown();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
@@ -147,6 +147,11 @@ export function ReserveRatioChart() {
           {incomplete && (
             <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
               Partial history shown{error ? ` (${error})` : ""}
+            </p>
+          )}
+          {!incomplete && chartData.length > 0 && (stale || error) && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Showing cached data — refresh failed{error ? `: ${error}` : ""}
             </p>
           )}
         </div>

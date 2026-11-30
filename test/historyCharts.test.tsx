@@ -86,10 +86,13 @@ mock.module("next-themes", () => ({
 }));
 
 const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
-const { buildLeverageChartData } = await import("@/lib/components/blocks/dashboard/GaucLeverageChart");
+const { GaucLeverageChart, buildLeverageChartData } = await import(
+  "@/lib/components/blocks/dashboard/GaucLeverageChart"
+);
 const { ReserveRatioChart, buildReserveRatioChartData, resolveMarkerX } = await import(
   "@/lib/components/blocks/dashboard/ReserveRatioChart"
 );
+const { CumulativeFeesChart } = await import("@/lib/components/blocks/dashboard/CumulativeFeesChart");
 
 describe("B5 dashboard charts", () => {
   beforeEach(() => {
@@ -428,6 +431,63 @@ describe("B5 dashboard charts", () => {
       expect(data).toHaveLength(1);
       expect(markerX).toBe(data[0].ts);
       expect(markerX).toBe(pointTs);
+    });
+  });
+
+  describe("stale / error refresh warning", () => {
+    it("renders nonblocking warning while keeping cached chart visible across all four charts", () => {
+      mockFeeBreakdown = {
+        ...mockFeeBreakdown,
+        stale: true,
+        error: "Explorer 503",
+        incomplete: false,
+        points: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            total: 2,
+            fission: 2,
+            fusion: 0,
+            oracle: 0,
+            transmuteNeutronToProton: 0,
+            transmuteProtonToNeutron: 0,
+            estTransmuteNeutronToProton: 0,
+            estTransmuteProtonToNeutron: 0,
+          },
+        ],
+      };
+      mockTxHistory = {
+        ...mockTxHistory,
+        stale: true,
+        error: "Explorer 503",
+        incomplete: false,
+        snapshots: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            ergValue: 1000,
+            neutronAmount: 100,
+            protonAmount: 100,
+            pegFactor: 1_000_000,
+            oraclePriceNanoErg: 1_500_000_000_000,
+            reserveRatioPct: 166.6,
+            protonLeverage: 2.5,
+            spentTxId: null,
+          },
+        ],
+      };
+
+      for (const ChartComponent of [
+        GaucYieldChart,
+        GaucLeverageChart,
+        ReserveRatioChart,
+        CumulativeFeesChart,
+      ]) {
+        const rendered = render(<ChartComponent />);
+        expect(screen.getByText(/Showing cached data — refresh failed: Explorer 503/)).toBeTruthy();
+        expect(rendered.container.querySelector(".recharts-responsive-container")).toBeTruthy();
+        rendered.unmount();
+      }
     });
   });
 });
