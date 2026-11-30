@@ -318,18 +318,7 @@ export function computeLastGlobalIndex(boxes: readonly ExplorerBox[]): number {
   return maxIdx;
 }
 
-/**
- * Fetches reactor boxes, oracle points, and latest header in parallel for a v3 deployment.
- * When `cached` is provided, fetches only new reactor boxes after `cached.boxCount` / `lastGlobalIndex`
- * and new oracle points since the last cached oracle height.
- */
-export async function fetchDeploymentHistoryInputs(
-  explorerApiUrl: string,
-  deployment: GluonDeployment,
-  fetchFn: typeof fetch = fetch,
-  cached?: CachedExplorerHistory,
-  retryOpts?: RetryOptions
-): Promise<{
+export interface DeploymentHistoryInputs {
   reactorBoxes: ExplorerBox[];
   oraclePoints: OraclePoint[];
   latestHeight: number;
@@ -338,7 +327,54 @@ export async function fetchDeploymentHistoryInputs(
   lastGlobalIndex: number;
   incomplete: boolean;
   partialError?: string;
-}> {
+}
+
+const inFlightByFetch = new WeakMap<typeof fetch, Map<string, Promise<DeploymentHistoryInputs>>>();
+
+/**
+ * Fetches reactor boxes, oracle points, and latest header in parallel for a v3 deployment.
+ * Deduplicates concurrent in-flight fetches per `${explorerApiUrl}|${deployment.name}` so
+ * multiple mounted dashboard hooks share one Explorer backfill.
+ */
+export async function fetchDeploymentHistoryInputs(
+  explorerApiUrl: string,
+  deployment: GluonDeployment,
+  fetchFn: typeof fetch = fetch,
+  cached?: CachedExplorerHistory,
+  retryOpts?: RetryOptions
+): Promise<DeploymentHistoryInputs> {
+  let byKey = inFlightByFetch.get(fetchFn);
+  if (!byKey) {
+    byKey = new Map();
+    inFlightByFetch.set(fetchFn, byKey);
+  }
+
+  const key = `${explorerApiUrl}|${deployment.name}`;
+  const existing = byKey.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = runFetchDeploymentHistoryInputs(
+    explorerApiUrl,
+    deployment,
+    fetchFn,
+    cached,
+    retryOpts
+  ).finally(() => {
+    byKey.delete(key);
+  });
+  byKey.set(key, promise);
+  return promise;
+}
+
+async function runFetchDeploymentHistoryInputs(
+  explorerApiUrl: string,
+  deployment: GluonDeployment,
+  fetchFn: typeof fetch = fetch,
+  cached?: CachedExplorerHistory,
+  retryOpts?: RetryOptions
+): Promise<DeploymentHistoryInputs> {
   const hasCache = Boolean(cached && cached.boxCount > 0);
   const overlapStart = hasCache && cached ? Math.max(0, cached.boxCount - REORG_SAFETY_OVERLAP) : 0;
   const overlapPrefix = hasCache && cached ? cached.reactorBoxes.slice(0, overlapStart) : [];
