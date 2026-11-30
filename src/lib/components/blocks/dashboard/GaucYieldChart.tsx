@@ -41,25 +41,36 @@ const RANGE_MS: Record<TimeRange, number> = {
 export function GaucYieldChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { deployment } = useGluon();
-  const { points, loading, error, incomplete } = useGluonFeeBreakdown();
-  const { snapshots } = useGluonTransactionHistory();
+  const {
+    points,
+    loading: feesLoading,
+    error: feesError,
+    incomplete: feesIncomplete,
+  } = useGluonFeeBreakdown();
+  const {
+    snapshots,
+    loading: historyLoading,
+    error: historyError,
+    incomplete: historyIncomplete,
+  } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
+
+  const loading = feesLoading || historyLoading;
+  const error = feesError ?? historyError;
+  const incomplete = feesIncomplete || historyIncomplete;
 
   const protonName = deployment.tokens.proton.name;
 
   const chartData = useMemo<YieldPoint[]>(() => {
-    if (points.length === 0) return [];
-    const avgErg =
-      snapshots.length > 0
-        ? snapshots.reduce((sum, s) => sum + s.ergValue, 0) / snapshots.length
-        : 0;
-    const denominator = avgErg > 0 ? avgErg : 1;
+    if (points.length === 0 || snapshots.length === 0) return [];
+    const avgErg = snapshots.reduce((sum, s) => sum + s.ergValue, 0) / snapshots.length;
+    if (!Number.isFinite(avgErg) || avgErg <= 0) return [];
 
     const series: YieldPoint[] = points.map((p) => ({
       ts: p.timestamp,
       cumulativeFeesErg: Number(p.total.toFixed(4)),
-      cumulativeYieldPct: Number(((p.total / denominator) * 100).toFixed(3)),
+      cumulativeYieldPct: Number(((p.total / avgErg) * 100).toFixed(3)),
     }));
 
     if (range === "ALL") return series;

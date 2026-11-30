@@ -1,0 +1,234 @@
+/**
+ * @file historyCharts.test.tsx
+ * @description Tests for B5 dashboard history charts (GaucYieldChart, GaucLeverageChart,
+ * ReserveRatioChart, CumulativeFeesChart).
+ * @module test
+ */
+
+import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
+import React from "react";
+import { render, screen, cleanup } from "@testing-library/react";
+import { syntheticGoldDeployment } from "./setup";
+
+let mockUseGluonState = {
+  deployment: syntheticGoldDeployment,
+  snapshot: {
+    height: 1_200_020,
+    reserve: 1_000_000_000_000n,
+    reserveRatio: 166.6,
+    protonLeverage: 2.5,
+  },
+};
+
+let mockFeeBreakdown = {
+  points: [] as Array<{
+    height: number;
+    timestamp: number;
+    total: number;
+    fission: number;
+    fusion: number;
+    oracle: number;
+    transmuteNeutronToProton: number;
+    transmuteProtonToNeutron: number;
+    estTransmuteNeutronToProton: number;
+    estTransmuteProtonToNeutron: number;
+  }>,
+  transitions: [],
+  markers: [] as Array<{
+    height: number;
+    timestamp: number;
+    txId: string;
+    category: "adjustPeg" | "updateTreasury";
+  }>,
+  loading: false,
+  error: null as string | null,
+  incomplete: false,
+  stale: false,
+};
+
+let mockTxHistory = {
+  snapshots: [] as Array<{
+    height: number;
+    timestamp: number;
+    ergValue: number;
+    neutronAmount: number;
+    protonAmount: number;
+    pegFactor: number;
+    oraclePriceNanoErg: number;
+    reserveRatioPct: number | null;
+    protonLeverage: number | null;
+    spentTxId: string | null;
+  }>,
+  anchor: null as { height: number; timestamp: number } | null,
+  loading: false,
+  error: null as string | null,
+  totalCount: 0,
+  incomplete: false,
+  stale: false,
+};
+
+mock.module("@/lib/hooks/useGluon", () => ({
+  useGluon: () => mockUseGluonState,
+}));
+
+mock.module("@/lib/hooks/useGluonFeeBreakdown", () => ({
+  useGluonFeeBreakdown: () => mockFeeBreakdown,
+}));
+
+mock.module("@/lib/hooks/useGluonTransactionHistory", () => ({
+  useGluonTransactionHistory: () => mockTxHistory,
+}));
+
+mock.module("next-themes", () => ({
+  useTheme: () => ({ resolvedTheme: "dark" }),
+}));
+
+const { GaucYieldChart } = await import("@/lib/components/blocks/dashboard/GaucYieldChart");
+
+describe("B5 dashboard charts", () => {
+  beforeEach(() => {
+    mockUseGluonState = {
+      deployment: syntheticGoldDeployment,
+      snapshot: {
+        height: 1_200_020,
+        reserve: 1_000_000_000_000n,
+        reserveRatio: 166.6,
+        protonLeverage: 2.5,
+      },
+    };
+    mockFeeBreakdown = {
+      points: [],
+      transitions: [],
+      markers: [],
+      loading: false,
+      error: null,
+      incomplete: false,
+      stale: false,
+    };
+    mockTxHistory = {
+      snapshots: [],
+      anchor: null,
+      loading: false,
+      error: null,
+      totalCount: 0,
+      incomplete: false,
+      stale: false,
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  describe("GaucYieldChart", () => {
+    it("shows loading when fees load first and history is still loading", () => {
+      mockFeeBreakdown = {
+        ...mockFeeBreakdown,
+        loading: false,
+        points: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            total: 2,
+            fission: 2,
+            fusion: 0,
+            oracle: 0,
+            transmuteNeutronToProton: 0,
+            transmuteProtonToNeutron: 0,
+            estTransmuteNeutronToProton: 0,
+            estTransmuteProtonToNeutron: 0,
+          },
+        ],
+      };
+      mockTxHistory = { ...mockTxHistory, loading: true, snapshots: [] };
+
+      render(<GaucYieldChart />);
+      expect(screen.getByText("Calculating fee yield…")).toBeTruthy();
+    });
+
+    it("shows failure state when reserve history hook fails with no data (never substitutes 1 ERG)", () => {
+      mockFeeBreakdown = {
+        ...mockFeeBreakdown,
+        loading: false,
+        points: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            total: 2,
+            fission: 2,
+            fusion: 0,
+            oracle: 0,
+            transmuteNeutronToProton: 0,
+            transmuteProtonToNeutron: 0,
+            estTransmuteNeutronToProton: 0,
+            estTransmuteProtonToNeutron: 0,
+          },
+        ],
+      };
+      mockTxHistory = {
+        ...mockTxHistory,
+        loading: false,
+        error: "Explorer reserve fetch failed",
+        snapshots: [],
+      };
+
+      render(<GaucYieldChart />);
+      expect(screen.getByText("Explorer reserve fetch failed")).toBeTruthy();
+      expect(screen.queryByText("No historical fee yield data available")).toBeNull();
+    });
+
+    it("renders yield chart for 2 ERG fees with 1,000 ERG average reserve (0.2%)", () => {
+      mockFeeBreakdown = {
+        ...mockFeeBreakdown,
+        points: [
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            total: 2,
+            fission: 2,
+            fusion: 0,
+            oracle: 0,
+            transmuteNeutronToProton: 0,
+            transmuteProtonToNeutron: 0,
+            estTransmuteNeutronToProton: 0,
+            estTransmuteProtonToNeutron: 0,
+          },
+        ],
+      };
+      mockTxHistory = {
+        ...mockTxHistory,
+        snapshots: [
+          {
+            height: 1_200_000,
+            timestamp: 1_699_999_880_000,
+            ergValue: 1000,
+            neutronAmount: 100,
+            protonAmount: 100,
+            pegFactor: 1_000_000,
+            oraclePriceNanoErg: 1_500_000_000_000,
+            reserveRatioPct: 166.6,
+            protonLeverage: 2.5,
+            spentTxId: "tx-1",
+          },
+          {
+            height: 1_200_010,
+            timestamp: 1_700_000_000_000,
+            ergValue: 1000,
+            neutronAmount: 100,
+            protonAmount: 100,
+            pegFactor: 1_000_000,
+            oraclePriceNanoErg: 1_500_000_000_000,
+            reserveRatioPct: 166.6,
+            protonLeverage: 2.5,
+            spentTxId: null,
+          },
+        ],
+      };
+
+      const { container } = render(<GaucYieldChart />);
+      expect(screen.queryByText("Calculating fee yield…")).toBeNull();
+      expect(screen.queryByText("No historical fee yield data available")).toBeNull();
+      expect(container.querySelector(".recharts-responsive-container")).toBeTruthy();
+    });
+  });
+});
