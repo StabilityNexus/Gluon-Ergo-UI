@@ -24,6 +24,7 @@ export interface UseGluonTransactionHistoryResult {
   error: string | null;
   totalCount: number;
   incomplete: boolean;
+  stale: boolean;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -66,6 +67,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [incomplete, setIncomplete] = useState(false);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +82,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setSnapshots(cached.snapshots);
           setTotalCount(cached.totalCount);
           setIncomplete(Boolean(cached.incomplete));
+          setStale(false);
           setLoading(false);
         }
         return;
@@ -128,6 +131,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
           setError(partialError ?? null);
+          setStale(Boolean(partialError && (built.snapshots.length > 0 || (cached?.snapshots.length ?? 0) > 0)));
           setLoading(false);
         }
 
@@ -151,6 +155,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       } catch (err: unknown) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to fetch reactor history");
+          setStale(Boolean(cached && cached.snapshots.length > 0));
           setLoading(false);
         }
       }
@@ -162,5 +167,5 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
     };
   }, [deployment]);
 
-  return { snapshots, loading, error, totalCount, incomplete };
+  return { snapshots, loading, error, totalCount, incomplete, stale };
 }

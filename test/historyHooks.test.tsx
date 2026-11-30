@@ -276,4 +276,91 @@ describe("B5 history hooks", () => {
 
     expect(window.localStorage.getItem(cacheKey)).toBe(newerRaw);
   });
+
+  it("exposes stale=true with error set and incomplete=false when refresh fails over an expired complete cache", async () => {
+    const expiredAt = Date.now() - 60 * 60 * 1000;
+    const txCacheKey = `gluon_box_history_v10:${syntheticGoldDeployment.name}`;
+    const feeCacheKey = `gluon_fee_breakdown_v10:${syntheticGoldDeployment.name}`;
+
+    window.localStorage.setItem(
+      txCacheKey,
+      JSON.stringify({
+        fetchedAt: expiredAt,
+        totalCount: 1,
+        incomplete: false,
+        snapshots: [
+          {
+            height: 1_200_000,
+            timestamp: 1_700_000_000_000,
+            ergValue: 1000,
+            neutronAmount: 100,
+            protonAmount: 100,
+            pegFactor: 1_000_000,
+            oraclePriceNanoErg: 1_500_000_000_000,
+            reserveRatioPct: 166.6,
+            protonLeverage: 2.5,
+            spentTxId: null,
+          },
+        ],
+      })
+    );
+    window.localStorage.setItem(
+      feeCacheKey,
+      JSON.stringify({
+        fetchedAt: expiredAt,
+        incomplete: false,
+        transitions: [],
+        markers: [],
+        points: [
+          {
+            height: 1_200_000,
+            timestamp: 1_700_000_000_000,
+            fissionErg: 0.5,
+            fusionErg: 0,
+            neutronToProtonErg: 0,
+            protonToNeutronErg: 0,
+            oracleErg: 0,
+            totalErg: 0.5,
+            estNeutronToProtonErg: 0,
+            estProtonToNeutronErg: 0,
+          },
+        ],
+      })
+    );
+
+    globalThis.fetch = (async () => new Response("not found", { status: 404 })) as unknown as typeof fetch;
+
+    const client = new FakeGluonClient("healthy");
+    (client as unknown as { deployment: typeof syntheticGoldDeployment }).deployment = syntheticGoldDeployment;
+
+    let txHistoryResult: ReturnType<typeof useGluonTransactionHistory> | null = null;
+    let feeBreakdownResult: ReturnType<typeof useGluonFeeBreakdown> | null = null;
+
+    function DualHookConsumer() {
+      txHistoryResult = useGluonTransactionHistory();
+      feeBreakdownResult = useGluonFeeBreakdown();
+      return null;
+    }
+
+    render(
+      <GluonProvider client={client as unknown as GluonClient}>
+        <DualHookConsumer />
+      </GluonProvider>
+    );
+
+    await waitFor(() => {
+      expect(txHistoryResult?.loading).toBe(false);
+      expect(feeBreakdownResult?.loading).toBe(false);
+    });
+
+    expect(txHistoryResult!.stale).toBe(true);
+    expect(txHistoryResult!.incomplete).toBe(false);
+    expect(txHistoryResult!.error).toContain("404");
+    expect(txHistoryResult!.snapshots).toHaveLength(1);
+
+    expect(feeBreakdownResult!.stale).toBe(true);
+    expect(feeBreakdownResult!.incomplete).toBe(false);
+    expect(feeBreakdownResult!.error).toContain("404");
+    expect(feeBreakdownResult!.points).toHaveLength(1);
+  });
 });

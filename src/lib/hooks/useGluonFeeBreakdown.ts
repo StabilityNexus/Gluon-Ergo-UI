@@ -27,6 +27,7 @@ export interface UseGluonFeeBreakdownResult {
   loading: boolean;
   error: string | null;
   incomplete: boolean;
+  stale: boolean;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -71,6 +72,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [incomplete, setIncomplete] = useState(false);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +88,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setTransitions(cached.transitions);
           setMarkers(cached.markers);
           setIncomplete(Boolean(cached.incomplete));
+          setStale(false);
           setLoading(false);
         }
         return;
@@ -136,6 +139,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setMarkers(result.markers);
           setIncomplete(isIncomplete);
           setError(partialError ?? null);
+          setStale(Boolean(partialError && (result.points.length > 0 || (cached?.points.length ?? 0) > 0)));
           setLoading(false);
         }
 
@@ -158,6 +162,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
       } catch (err: unknown) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to reconstruct protocol fees");
+          setStale(Boolean(cached && cached.points.length > 0));
           setLoading(false);
         }
       }
@@ -169,5 +174,5 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
     };
   }, [deployment]);
 
-  return { points, transitions, markers, loading, error, incomplete };
+  return { points, transitions, markers, loading, error, incomplete, stale };
 }
