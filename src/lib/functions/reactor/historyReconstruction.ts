@@ -242,6 +242,7 @@ export function approximateTimestamp(
 export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
   continuous: ExplorerBox[];
   incomplete: boolean;
+  reason?: "gap" | "missing-successor";
 } {
   if (boxes.length === 0) return { continuous: [], incomplete: false };
 
@@ -256,8 +257,13 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
     const prev = sorted[i];
     const next = sorted[i + 1];
     if (prev.spentTransactionId && next.transactionId !== prev.spentTransactionId) {
-      return { continuous: sorted.slice(0, i + 1), incomplete: true };
+      return { continuous: sorted.slice(0, i + 1), incomplete: true, reason: "gap" };
     }
+  }
+
+  const last = sorted[sorted.length - 1];
+  if (last.spentTransactionId) {
+    return { continuous: sorted, incomplete: true, reason: "missing-successor" };
   }
 
   return { continuous: sorted, incomplete: false };

@@ -527,4 +527,23 @@ describe("B5 historyReconstruction", () => {
     expect(snapRes.incomplete).toBe(true);
     expect(snapRes.snapshots).toHaveLength(1);
   });
+
+  it("marks incomplete with reason missing-successor when the last box has a non-null spentTransactionId", () => {
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, syntheticGoldDeployment.minFee, 100_000_000_000n, false).next;
+
+    const b0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const b1Spent = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, "tx-missing-2");
+    const b1Unspent = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, null);
+
+    const missingRes = orderAndCheckContinuity([b0, b1Spent]);
+    expect(missingRes.continuous).toHaveLength(2);
+    expect(missingRes.incomplete).toBe(true);
+    expect(missingRes.reason).toBe("missing-successor");
+
+    const validRes = orderAndCheckContinuity([b0, b1Unspent]);
+    expect(validRes.continuous).toHaveLength(2);
+    expect(validRes.incomplete).toBe(false);
+    expect(validRes.reason).toBeUndefined();
+  });
 });
