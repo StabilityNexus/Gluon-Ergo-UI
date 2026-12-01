@@ -20,6 +20,22 @@ const Circle = forwardRef<HTMLDivElement, { className?: string; children?: React
 
 Circle.displayName = "Circle";
 
+export function getFeatureTokenIcon(token: string) {
+  const iconProps = { className: "w-8 h-8" };
+  const stableSymbol = tokenConfig.stableAsset.symbol;
+  const volatileSymbol = tokenConfig.volatileAsset.symbol;
+  switch (token) {
+    case "ERG":
+      return <ErgIcon {...iconProps} />;
+    case stableSymbol:
+      return <NeutronIcon {...iconProps} />;
+    case volatileSymbol:
+      return <ProtonIcon {...iconProps} />;
+    default:
+      return null;
+  }
+}
+
 const TokenFlow = ({
   title,
   fromTokens,
@@ -54,21 +70,8 @@ const TokenFlow = ({
     return () => clearTimeout(timer);
   }, [fromTokens.length, toTokens.length]);
 
-  const getTokenIcon = (token: "ERG" | typeof tokenConfig.stableAsset.symbol | typeof tokenConfig.volatileAsset.symbol) => {
-    const iconProps = { className: "w-8 h-8" };
-    const stableSymbol = tokenConfig.stableAsset.symbol;
-    const volatileSymbol = tokenConfig.volatileAsset.symbol;
-    switch (token) {
-      case "ERG":
-        return <ErgIcon {...iconProps} />;
-      case stableSymbol:
-      case "GAU": // Legacy support
-        return <NeutronIcon {...iconProps} />;
-      case volatileSymbol:
-      case "GAUC": // Legacy support
-        return <ProtonIcon {...iconProps} />;
-    }
-  };
+  const getTokenIcon = (token: "ERG" | typeof tokenConfig.stableAsset.symbol | typeof tokenConfig.volatileAsset.symbol) =>
+    getFeatureTokenIcon(token);
 
   return (
     <motion.div

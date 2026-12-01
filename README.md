@@ -4,18 +4,17 @@
 <!-- Organization Logo -->
 <div align="center" style="display: flex; align-items: center; justify-content: center; gap: 16px;">
   <img alt="Stability Nexus" src="public/logo/StabilityNexus.svg" width="175">
-  <!-- <img src="public/cross.svg" width="30" style="margin: 0;" /> -->
-  <img src="public/logo/gluon.png" width="175" />
+  <img alt="Gluon" src="public/logo/gluon.png" width="175" />
 </div>
 
 &nbsp;
 
-<!-- Organization Name -->
+<!-- Deployed Sites -->
 <div align="center">
 
-[![Static Badge](https://img.shields.io/badge/Stability_Nexus-/Gluon_Stablecoin_Protocol-228B22?style=for-the-badge&labelColor=FFC517)](https://hammer-auctions.stability.nexus/)
-
-<!-- Correct deployed url to be added -->
+[![Gluon Gold](https://img.shields.io/badge/Gluon_Gold-gold.ergo.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=FFC517)](https://gold.ergo.gluon.stability.nexus/)
+&nbsp;
+[![Gluon Dollar](https://img.shields.io/badge/Gluon_Dollar-dollar.ergo.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=10B981)](https://dollar.ergo.gluon.stability.nexus/)
 
 </div>
 
@@ -49,272 +48,87 @@
 ---
 
 <div align="center">
-<h1>Gluon Stablecoin Protocol</h1>
+<h1>Gluon Ergo UI</h1>
 </div>
 
-Gluon is novel autonomous crypto-backed stablecoin protocol.
+Gluon is an autonomous crypto-backed stablecoin protocol on Ergo.
 
-This repository contains the source-code of the UI for the Gluon Gold implementation of Gluon deployed on Ergo.
+This repository holds the static Next.js web interface for v3 Gluon reactors, powered by `@stability-nexus/gluon-ergo-sdk` and the Nautilus browser wallet. It runs entirely in the browser—reading chain state directly from a CORS-enabled Ergo node and historical data from Ergo Explorer—with no backend server, API routes, or secret keys.
 
-This UI was built with Next.js, Tailwind CSS, Shadcn UI, Zustand, Framer Motion, and bun as package manager.
+## Deployments & Fork Model
 
-## 🚀 Getting Started
+One build serves **one** v3 deployment chosen at build time via `NEXT_PUBLIC_GLUON_DEPLOYMENT`:
 
-Install bun, if you don't have it already, you can find it [here](https://bun.sh/docs/installation).
+| Deployment | SDK ID | Repository (fork of upstream) | Live Site |
+|---|---|---|---|
+| **Gluon Gold** | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | https://gold.ergo.gluon.stability.nexus/ |
+| **Gluon Dollar** | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | https://dollar.ergo.gluon.stability.nexus/ |
 
-If you don't want to use bun, you can always use NPM or PNPM.
+- **Upstream (`StabilityNexus/Gluon-Ergo-UI`)** holds all shared application code on `main`. It contains `.env.example` and no `.env.production`, and does not publish a site.
+- **Deployment forks** track upstream `main` and add only a committed `.env.production` file (plus GitHub Pages settings). Each push to a fork's `main` builds the static export (`out/`) and deploys it to GitHub Pages. See [docs/github-pages.md](docs/github-pages.md) for the full hosting and operations guide.
 
-1. Install dependencies:
+## Configuration
 
-```bash
-bun install
-```
+All configuration is public (`NEXT_PUBLIC_*`) and baked into the static bundle at build time:
 
-2. Start the development server:
+| Variable | Required | Description |
+|---|---|---|
+| `NEXT_PUBLIC_GLUON_DEPLOYMENT` | Yes | Deployment key from the SDK's `DEPLOYMENTS` (e.g. `gluon-gold-v3` or `gluon-dollar-v3`). |
+| `NEXT_PUBLIC_NODE_URL` | Yes | HTTPS URL of an Ergo node with blockchain index API (`/blockchain/...`) and browser CORS enabled (`http://localhost...` allowed in dev). |
+| `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL including base path and trailing slash (e.g. `https://gold.ergo.gluon.stability.nexus/`), used for canonical links and SEO tags. |
+| `NEXT_PUBLIC_BASE_PATH` | No | Subpath prefix (e.g. `/Gluon-Ergo-UI-Gold`) when served from `github.io/<repo>/`. Leave empty for a custom domain. |
+| `NEXT_PUBLIC_EXPLORER_URL` | No | Ergo Explorer web base URL for transaction links (default `https://explorer.ergoplatform.com`). |
+| `NEXT_PUBLIC_EXPLORER_API_URL` | No | Ergo Explorer API base URL for history/fee charts (default `https://api.ergoplatform.com/api/v1`). |
+| `NEXT_PUBLIC_YIELD_CHART_MIN_APY` | No | Optional minimum measured fee-yield percentage below which the yield chart hides. |
 
-```bash
-bun dev
-```
+`src/config/env.ts` validates these variables at startup and build time, failing fast with `Gluon UI configuration error: ...` if required values are missing or malformed.
 
-### Adding Shadcn Components
+## Running Locally
 
-To install new shadcn components:
+1. Install [Bun](https://bun.sh/docs/installation) and project dependencies:
 
-```bash
-bun x shadcn@latest add <component-name>
-```
+   ```bash
+   bun install
+   ```
 
-or with NPM / PNPM:
+2. Create `.env.local` from the example template:
 
-```bash
-npx shadcn@latest add <component-name>
-```
+   ```bash
+   cp .env.example .env.local
+   ```
 
-While working with shadcn, all components are installed to src/lib/components/ui
-You will have access to the core component file, which means you can edit the whole component as you please.
+   Edit `.env.local` if you want to point to a different deployment (`gluon-gold-v3` or `gluon-dollar-v3`) or node URL.
 
-> ⚠️ **Note:** Avoid reinstalling existing components when prompted, as this will reset any custom styling in the component files.
+3. Start the development server:
 
-## 🧪 Testing
+   ```bash
+   bun dev
+   ```
 
-The project includes a comprehensive test suite using Bun's native test runner for utility functions and business logic.
+4. Run checks and build the static export (`out/`):
 
-### Running Tests
+   ```bash
+   bun run typecheck
+   bun run lint
+   bun test
+   bun run build
+   ```
 
-```bash
-# Run all tests
-bun test
+   To preview the exported static site locally:
 
-# Run tests in watch mode
-bun test --watch
+   ```bash
+   bunx serve out
+   ```
 
-# Run specific test file
-bun test tests/lib/utils/erg-converter.test.ts
+## Protocol Actions & Adjust Peg
 
-# Run with coverage
-bun test --coverage
-```
+Users can perform four core actions from `/swap/`:
+- **Fission**: split ERG into neutron (stable) + proton (leveraged) tokens.
+- **Fusion**: merge neutron + proton tokens back into ERG.
+- **Transmute (Neutron → Proton)** and **Transmute (Proton → Neutron)**: swap directly between the two reactor tokens within the healthy range.
 
-### Test Coverage
-
-**Current Status**: ✅ 168/168 tests passing (100% success rate)
-
-- **Utility Functions** (`src/lib/utils`):
-  - `utils.ts` - className merging (8 tests)
-  - `erg-converter.ts` - ERG conversion & formatting (60 tests)
-  - `error-handler.ts` - Error classification (36 tests)
-  - `node-service.ts` - Blockchain API service (15 tests)
-  - `transaction-listener.ts` - Transaction monitoring (12 tests)
-
-- **Business Logic** (`src/lib/functions/reactor`):
-  - `utils.ts` - Token validation & swap actions (37 tests)
-
-### Writing Tests
-
-Test files are located in the `/tests` directory, mirroring the source structure. See [tests/README.md](tests/README.md) for detailed documentation on:
-- Test structure and patterns
-- Writing new tests
-- Mocking strategies
-- Best practices
-
-### What's Not Tested Yet
-
-- React components (UI, layout, blockchain components)
-- User interaction flows
-- Integration tests
-- Visual regression tests
-
-Contributions for component tests are welcome!
-
-## 📁 Folder Structure
-
-The project follows a modular approach. Components or functions that will be used multiple times should be designed to accept various props or be moved to separate files.
-
-### Directory Overview
-
-```text
-
-├── public/                 # Static assets (images, logos, fonts)
-├── src/
-│   ├── lib/
-│   │   ├── components/    # All React components
-│   │   │   ├── ui/       # Shadcn UI components
-│   │   │   ├── blocks/   # Page-specific sections (dashboard, home)
-│   │   │   ├── layout/   # Layout components (navbar, sidebar, SEO)
-│   │   │   ├── blockchain/ # Wallet and protocol integrations
-│   │   │   ├── icons/    # Custom icon components
-│   │   │   └── toggle/   # Theme toggle components
-│   │   ├── constants/    # Application constants and token addresses
-│   │   ├── functions/    # Business logic and protocol functions
-│   │   │   └── reactor/  # Reactor swap logic (fission, fusion, transmutation)
-│   │   ├── providers/    # Context providers (Ergo, theme)
-│   │   └── utils/        # Utility functions and helpers
-│   ├── pages/            # Next.js pages and API routes
-│   │   ├── _app.tsx     # App wrapper with providers
-│   │   ├── _document.tsx # HTML document structure
-│   │   ├── index.tsx    # Home page
-│   │   └── dashboard.tsx # Dashboard page
-│   └── styles/           # Global styles and CSS
-└── tests/                # Test files (mirrors src structure)
-    ├── setup.ts         # Global test configuration & mocks
-    └── lib/
-        ├── utils/       # Utility function tests (168 tests)
-        └── functions/   # Business logic tests
-            └── reactor/ # Reactor function tests
-```
-
-### Component Organization Guidelines
-
-- **UI Components**: All shadcn-related components go in `lib/components/ui`
-- **Page Sections**: Add page-specific sections (e.g., dashboard stats) in `components/blocks`
-- **Layout Components**: Place layout elements (navbar, sidebar, footer) in `components/layout`
-- **Blockchain Components**: Wallet connectors and protocol interactions in `components/blockchain`
-- **New Features**: Create dedicated folders in appropriate locations
-
-## 🔗 Gluon SDK Integration
-
-The application integrates with the Gluon Gold SDK for protocol interactions:
-
-### Key Integration Points
-
-- **Protocol Data**: Real-time price feeds, volume metrics, and reserve ratios
-- **Wallet Integration**: Balance fetching and transaction handling via ErgoProvider
-- **Network Support**: Automatic testnet/mainnet detection and configuration
-
-### Usage Pattern
-
-```typescript
-const gluon = new sdk.Gluon();
-gluon.config.NETWORK = process.env.NEXT_PUBLIC_DEPLOYMENT || "testnet";
-const gluonBox = await gluon.getGluonBox();
-const oracleBox = await gluon.getGoldOracleBox();
-```
-
-## 🎨 Design System
-
-### Dashboard Architecture
-
-- **Real-time Data**: Protocol metrics update every 5 minutes, ERG price every 30 minutes
-- **Responsive Design**: Mobile-first approach with proper breakpoints
-- **Motion Design**: Framer Motion for smooth animations and transitions
-- **Theming**: Full dark/light mode support with shadcn theming
-
-### Data Formatting Standards
-
-- **Decimals**: Meaningful precision for small numbers (GAU/GAUC show 6 decimals)
-- **Large Numbers**: Smart formatting (K/M/B notation)
-- **Loading States**: Skeleton loaders for all data fetching
-- **Error Handling**: Graceful fallbacks with user feedback
-
-## 🏷️ Naming Conventions
-
-| Type                       | Convention | Example                                            |
-| -------------------------- | ---------- | -------------------------------------------------- |
-| Small UI Components        | kebab-case | `my-new-component.tsx` → export as `YourComponent` |
-| Complex Components         | PascalCase | `ThisComponentName.tsx`                            |
-| Single Functions           | camelCase  | `useThisFunction.ts`, `getThisValue.ts`            |
-| Multiple Functions / Utils | kebab-case | `error-handler.ts`, `node-service.ts`              |
-| Constants                  | UPPERCASE  | `LIKE_THIS.ts`                                     |
-
-## 💡 Deploying on Vercel
-
-1. Configure Vercel to deploy from the `mainnet` branch.
-2. Get a coingecko API key from https://www.coingecko.com/en/developers/dashboard .
-3. Configure your Vercel environment variables as shown in the first screenshot below.
-4. Configure your Vercel Framework settings as shown in the second screenshot below.
-
-<img width="659" height="250" alt="Screenshot 2025-09-19 at 09 36 50" src="https://github.com/user-attachments/assets/285c3eb8-7222-4e9d-8c9f-3a35071bdeab" />
-
-<img width="923" height="857" alt="Screenshot 2025-09-19 at 09 37 24" src="https://github.com/user-attachments/assets/3c38e2c7-9bfd-474d-b162-6f1f6b3b3173" />
-
-## 🔄 Pull Request Workflow
-
-### Branch Structure
-
-- `mainnet` - Production branch
-- `testnet` - Development/testing branch
-- `develop` - Feature integration branch
-
-### Development Process
-
-1. Create feature branches from `develop`: `yourname/feature-name`
-2. Submit PR to `testnet` with detailed description
-3. After testing on testnet deployment, it will be merged to `mainnet`
-4. Feature branches may be deleted after merging to mainnet
-
-### Environment Handling
-
-Environment variables are used for network detection. Code should be compatible with both testnet and mainnet:
-
-```typescript
-// Network configuration
-gluon.config.NETWORK = process.env.NEXT_PUBLIC_DEPLOYMENT || "testnet";
-
-// Environment-specific logic
-if (process.env.NEXT_PUBLIC_DEPLOYMENT === "testnet") {
-  // testnet-specific code
-  // wallet checkers, explorer URLs, etc.
-}
-```
-
-## 💡 Best Practices
-
-### TypeScript Guidelines
-
-- Type everything possible to improve code quality
-- Avoid unnecessary interfaces
-- Keep type definitions simple and practical for day-to-day reading
-- Add types to `src/lib/types` to keep the codebase clean and organized
-
-### Component Development
-
-- **Props Design**: Create reusable components with flexible props
-- **Error Boundaries**: Implement proper error handling in components
-- **Loading States**: Always provide loading feedback for async operations
-- **Accessibility**: Include proper ARIA labels and keyboard navigation
-
-### Protocol Integration
-
-- **Data Polling**: Use appropriate intervals (avoid overwhelming the network)
-- **Error Recovery**: Implement retry logic for failed API calls
-- **Cache Strategy**: Cache protocol data when appropriate
-- **Real Data**: Always prefer real protocol data over mocked values
-
-### Performance Guidelines
-
-- **Bundle Size**: Monitor component bundle impact
-- **Re-renders**: Use React.memo and useMemo appropriately
-- **Animation**: Keep animations smooth and purposeful
-- **Responsive Images**: Optimize images for different screen sizes
-
-### Collaborative Development
-
-- Follow established conventions
-- Respect team members' work
-- Share and discuss implementation ideas
-- Test thoroughly on both testnet and mainnet
-- Maintain a clean and organized codebase
+**Adjust Peg:** A reactor operates normally while its fusion ratio $q$ stays within the healthy band (`50%–98%`). If a large oracle price move pushes $q$ outside that range, protocol swaps pause and **Adjust Peg** becomes available on `/reactor/` to restore target equilibrium by updating the reactor's peg factor (and/or splitting into a two-step transaction when a peg adjustment must be prepared and executed across blocks).
 
 ---
 
-For questions or discussions, [please join our Discord community.](https://discord.gg/fGEprQNT9P)
+For questions or discussions, join the [Stability Nexus Discord](https://discord.gg/YzDKeEfWtS).

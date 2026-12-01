@@ -9,6 +9,7 @@ import { Badge } from "@/lib/components/ui/badge";
 import { Card, CardContent } from "@/lib/components/ui/card";
 import { Copy, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
+import { env } from "@/config/env";
 import { tokenConfig } from "@/config/tokenConfig";
 import { ACTION_TYPES } from "@/lib/constants/token";
 
@@ -51,9 +52,7 @@ const handleCopyHash = async () => {
 };
 
   const getExplorerUrl = (txHash: string) => {
-    const isTestnet = process.env.NEXT_PUBLIC_DEPLOYMENT === "testnet";
-    const baseUrl = isTestnet ? "https://testnet.ergoplatform.com" : "https://explorer.ergoplatform.com";
-    return `${baseUrl}/en/transactions/${txHash}`;
+    return `${env.explorerUrl}/en/transactions/${txHash}`;
   };
 
   const getBadgeVariant = (status: TransactionRecord["status"]) => {
