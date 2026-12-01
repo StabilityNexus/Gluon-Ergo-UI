@@ -1,0 +1,178 @@
+/**
+ * @file useGluonFeeBreakdown.ts
+ * @description Reconstructs cumulative v3 Gluon protocol fees and Adjust Peg / Update Treasury
+ * event markers from Ergo Explorer box history using the SDK's pure math functions.
+ * @module lib/hooks
+ */
+
+import { useEffect, useState } from "react";
+import { env } from "@/config/env";
+import { useGluon } from "@/lib/hooks/useGluon";
+import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHistory";
+import {
+  reconstructHistoryAndFees,
+  type CumulativeFeePoint,
+  type ExplorerBox,
+  type OraclePoint,
+  type ProtocolEventMarker,
+  type TransitionFee,
+} from "@/lib/functions/reactor/historyReconstruction";
+
+export type { CumulativeFeePoint, ProtocolEventMarker, TransitionFee };
+
+export interface UseGluonFeeBreakdownResult {
+  points: CumulativeFeePoint[];
+  transitions: TransitionFee[];
+  markers: ProtocolEventMarker[];
+  loading: boolean;
+  error: string | null;
+  incomplete: boolean;
+  stale: boolean;
+}
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const latestRequestIdByKey = new Map<string, number>();
+let nextRequestId = 1;
+
+interface CacheEntry {
+  fetchedAt: number;
+  points: CumulativeFeePoint[];
+  transitions: TransitionFee[];
+  markers: ProtocolEventMarker[];
+  incomplete?: boolean;
+  boxCount?: number;
+  lastGlobalIndex?: number;
+  reactorBoxes?: ExplorerBox[];
+  oraclePoints?: Array<{ height: number; price: string }>;
+}
+
+function readCache(cacheKey: string): CacheEntry | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    if (!raw) return null;
+    return JSON.parse(raw) as CacheEntry;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(cacheKey: string, entry: CacheEntry): void {
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify(entry));
+  } catch {
+    /* storage unavailable or full */
+  }
+}
+
+export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
+  const { deployment } = useGluon();
+  const [points, setPoints] = useState<CumulativeFeePoint[]>([]);
+  const [transitions, setTransitions] = useState<TransitionFee[]>([]);
+  const [markers, setMarkers] = useState<ProtocolEventMarker[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
+  const [stale, setStale] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cacheKey = `gluon_fee_breakdown_v10:${deployment.name}`;
+    const requestId = nextRequestId++;
+    latestRequestIdByKey.set(cacheKey, requestId);
+
+    async function load() {
+      const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
+      if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+        if (!cancelled) {
+          setPoints(cached.points);
+          setTransitions(cached.transitions);
+          setMarkers(cached.markers);
+          setIncomplete(Boolean(cached.incomplete));
+          setStale(false);
+          setLoading(false);
+        }
+        return;
+      }
+
+      if (cached && !cancelled) {
+        setPoints(cached.points);
+        setTransitions(cached.transitions);
+        setMarkers(cached.markers);
+        setIncomplete(Boolean(cached.incomplete));
+      }
+
+      try {
+        const incrementalSeed =
+          cached?.reactorBoxes && cached?.oraclePoints && cached.boxCount !== undefined
+            ? {
+                reactorBoxes: cached.reactorBoxes,
+                oraclePoints: cached.oraclePoints.map(
+                  (p): OraclePoint => ({ height: p.height, price: BigInt(p.price) })
+                ),
+                boxCount: cached.boxCount,
+                lastGlobalIndex: cached.lastGlobalIndex ?? -1,
+              }
+            : undefined;
+
+        const {
+          reactorBoxes,
+          oraclePoints,
+          anchor,
+          boxCount,
+          lastGlobalIndex,
+          incomplete: fetchIncomplete,
+          partialError,
+        } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
+
+        const result = reconstructHistoryAndFees(
+          reactorBoxes,
+          oraclePoints,
+          deployment,
+          anchor.height,
+          anchor.timestamp
+        );
+        const isIncomplete = result.incomplete || fetchIncomplete;
+
+        if (!cancelled) {
+          setPoints(result.points);
+          setTransitions(result.transitions);
+          setMarkers(result.markers);
+          setIncomplete(isIncomplete);
+          setError(partialError ?? null);
+          setStale(Boolean(partialError && (result.points.length > 0 || (cached?.points.length ?? 0) > 0)));
+          setLoading(false);
+        }
+
+        if (
+          typeof window !== "undefined" &&
+          !cancelled &&
+          !fetchIncomplete &&
+          latestRequestIdByKey.get(cacheKey) === requestId
+        ) {
+          writeCache(cacheKey, {
+            fetchedAt: Date.now(),
+            ...result,
+            incomplete: isIncomplete,
+            boxCount,
+            lastGlobalIndex,
+            reactorBoxes,
+            oraclePoints: oraclePoints.map((p) => ({ height: p.height, price: p.price.toString() })),
+          });
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to reconstruct protocol fees");
+          setStale(Boolean(cached && cached.points.length > 0));
+          setLoading(false);
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [deployment]);
+
+  return { points, transitions, markers, loading, error, incomplete, stale };
+}
