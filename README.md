@@ -12,9 +12,9 @@
 <!-- Deployed Sites -->
 <div align="center">
 
-[![Gluon Gold](https://img.shields.io/badge/Gluon_Gold-gold.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=FFC517)](https://gold.gluon.stability.nexus/)
+[![Gluon Gold](https://img.shields.io/badge/Gluon_Gold-gold.ergo.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=FFC517)](https://gold.ergo.gluon.stability.nexus/)
 &nbsp;
-[![Gluon Dollar](https://img.shields.io/badge/Gluon_Dollar-dollar.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=10B981)](https://dollar.gluon.stability.nexus/)
+[![Gluon Dollar](https://img.shields.io/badge/Gluon_Dollar-dollar.ergo.gluon.stability.nexus-228B22?style=for-the-badge&labelColor=10B981)](https://dollar.ergo.gluon.stability.nexus/)
 
 </div>
 
@@ -61,8 +61,8 @@ One build serves **one** v3 deployment chosen at build time via `NEXT_PUBLIC_GLU
 
 | Deployment | SDK ID | Repository (fork of upstream) | Live Site |
 |---|---|---|---|
-| **Gluon Gold** | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | https://gold.gluon.stability.nexus/ |
-| **Gluon Dollar** | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | https://dollar.gluon.stability.nexus/ |
+| **Gluon Gold** | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | https://gold.ergo.gluon.stability.nexus/ |
+| **Gluon Dollar** | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | https://dollar.ergo.gluon.stability.nexus/ |
 
 - **Upstream (`StabilityNexus/Gluon-Ergo-UI`)** holds all shared application code on `main`. It contains `.env.example` and no `.env.production`, and does not publish a site.
 - **Deployment forks** track upstream `main` and add only a committed `.env.production` file (plus GitHub Pages settings). Each push to a fork's `main` builds the static export (`out/`) and deploys it to GitHub Pages. See [docs/github-pages.md](docs/github-pages.md) for the full hosting and operations guide.
@@ -75,7 +75,7 @@ All configuration is public (`NEXT_PUBLIC_*`) and baked into the static bundle a
 |---|---|---|
 | `NEXT_PUBLIC_GLUON_DEPLOYMENT` | Yes | Deployment key from the SDK's `DEPLOYMENTS` (e.g. `gluon-gold-v3` or `gluon-dollar-v3`). |
 | `NEXT_PUBLIC_NODE_URL` | Yes | HTTPS URL of an Ergo node with blockchain index API (`/blockchain/...`) and browser CORS enabled (`http://localhost...` allowed in dev). |
-| `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL including base path and trailing slash (e.g. `https://gold.gluon.stability.nexus/`), used for canonical links and SEO tags. |
+| `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL including base path and trailing slash (e.g. `https://gold.ergo.gluon.stability.nexus/`), used for canonical links and SEO tags. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Subpath prefix (e.g. `/Gluon-Ergo-UI-Gold`) when served from `github.io/<repo>/`. Leave empty for a custom domain. |
 | `NEXT_PUBLIC_EXPLORER_URL` | No | Ergo Explorer web base URL for transaction links (default `https://explorer.ergoplatform.com`). |
 | `NEXT_PUBLIC_EXPLORER_API_URL` | No | Ergo Explorer API base URL for history/fee charts (default `https://api.ergoplatform.com/api/v1`). |

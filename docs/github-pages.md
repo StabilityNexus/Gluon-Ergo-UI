@@ -6,8 +6,8 @@ Upstream (`StabilityNexus/Gluon-Ergo-UI`) holds all shared application code on `
 
 | Deployment | SDK ID | Fork Repository | Custom Domain |
 |---|---|---|---|
-| Gold | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | `https://gold.gluon.stability.nexus/` |
-| Dollar | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | `https://dollar.gluon.stability.nexus/` |
+| Gold | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | `https://gold.ergo.gluon.stability.nexus/` |
+| Dollar | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | `https://dollar.ergo.gluon.stability.nexus/` |
 
 A push to a fork's `main` branch runs `.github/workflows/pages.yml`, which type-checks, tests, builds the static Next.js export (`out/`) with the fork's `.env.production`, and deploys it to GitHub Pages. In upstream, `pages.yml` skips its jobs because upstream has no `.env.production` and does not publish a site.
 
@@ -23,7 +23,7 @@ A push to a fork's `main` branch runs `.github/workflows/pages.yml`, which type-
    node -e "import('@stability-nexus/gluon-ergo-sdk').then(s => console.log(s.getDeployment('gluon-gold-v3').address))"
    ```
 3. **CORS-enabled Ergo node:** A node URL for `NEXT_PUBLIC_NODE_URL` passing the checks in [Section 6](#6-check-the-node).
-4. **DNS access** for `stability.nexus` to add one `CNAME` record per site and a `TXT` record to verify `gluon.stability.nexus` for the organization.
+4. **DNS access** for `stability.nexus` to add one `CNAME` record per site and a `TXT` record to verify `ergo.gluon.stability.nexus` for the organization.
 
 ---
 
@@ -43,8 +43,8 @@ Repeat these steps for each deployment (`Gluon-Ergo-UI-Gold` and `Gluon-Ergo-UI-
    ```
 6. **Verify workflow run:** In **Actions → Deploy to GitHub Pages**, confirm `build` and `deploy` succeed.
 7. **Custom domain & DNS:**
-   - Recommended first: in the `StabilityNexus` organization **Settings → Pages → Add a domain**, add `gluon.stability.nexus` and create the `TXT` record (`_github-pages-challenge-StabilityNexus.gluon.stability.nexus`) to prevent subdomain takeovers.
-   - In the fork's **Settings → Pages → Custom domain**, enter `gold.gluon.stability.nexus` (or `dollar.gluon.stability.nexus`) and save.
+   - Recommended first: in the `StabilityNexus` organization **Settings → Pages → Add a domain**, add `ergo.gluon.stability.nexus` and create the `TXT` record (`_github-pages-challenge-StabilityNexus.ergo.gluon.stability.nexus`) to prevent subdomain takeovers.
+   - In the fork's **Settings → Pages → Custom domain**, enter `gold.ergo.gluon.stability.nexus` (or `dollar.ergo.gluon.stability.nexus`) and save.
    - At the DNS provider, add a `CNAME` record pointing that hostname to `stabilitynexus.github.io` (without the repository name).
    - Once GitHub's DNS check passes, enable **Enforce HTTPS**.
 8. **Verify live site:** Complete the checklist in [Section 7](#7-verify-a-published-site).
@@ -73,14 +73,14 @@ This file is the **only** difference between each fork and upstream `main`.
 ```sh
 NEXT_PUBLIC_GLUON_DEPLOYMENT=gluon-gold-v3
 NEXT_PUBLIC_NODE_URL=https://node.sigmaspace.io
-NEXT_PUBLIC_SITE_URL=https://gold.gluon.stability.nexus/
+NEXT_PUBLIC_SITE_URL=https://gold.ergo.gluon.stability.nexus/
 ```
 
 **Dollar (`StabilityNexus/Gluon-Ergo-UI-Dollar`):**
 ```sh
 NEXT_PUBLIC_GLUON_DEPLOYMENT=gluon-dollar-v3
 NEXT_PUBLIC_NODE_URL=https://node.sigmaspace.io
-NEXT_PUBLIC_SITE_URL=https://dollar.gluon.stability.nexus/
+NEXT_PUBLIC_SITE_URL=https://dollar.ergo.gluon.stability.nexus/
 ```
 
 Leave `NEXT_PUBLIC_BASE_PATH` unset when using a custom domain. For a `github.io/<repo>/` fallback, set:
@@ -91,11 +91,11 @@ Leave `NEXT_PUBLIC_BASE_PATH` unset when using a custom domain. For a `github.io
 
 ## 6. Check the Node
 
-Run these checks against `NEXT_PUBLIC_NODE_URL` with `ORIGIN` set to the site's origin (`https://gold.gluon.stability.nexus` or `https://dollar.gluon.stability.nexus`):
+Run these checks against `NEXT_PUBLIC_NODE_URL` with `ORIGIN` set to the site's origin (`https://gold.ergo.gluon.stability.nexus` or `https://dollar.ergo.gluon.stability.nexus`):
 
 ```sh
 NODE=https://node.sigmaspace.io
-ORIGIN=https://gold.gluon.stability.nexus
+ORIGIN=https://gold.ergo.gluon.stability.nexus
 
 # 1. Blockchain index is enabled and in sync (indexedHeight == fullHeight):
 curl -s "$NODE/blockchain/indexedHeight"
