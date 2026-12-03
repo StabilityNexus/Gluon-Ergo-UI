@@ -6,7 +6,7 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GluonClient, type GluonDeployment, type ProtocolSnapshot, type ChainState, type GluonError } from "@stability-nexus/gluon-ergo-sdk";
 import { env } from "@/config/env";
-import { PRESENTATION, type Presentation } from "@/config/presentation";
+import { getPresentation, type Presentation } from "@/config/presentation";
 
 export interface GluonContextValue {
   deployment: GluonDeployment;
@@ -29,7 +29,7 @@ export interface GluonProviderProps {
 
 export function GluonProvider({ children, client: customClient, pollIntervalMs = 30000 }: GluonProviderProps) {
   const deployment = env.deployment;
-  const presentation = useMemo(() => PRESENTATION[env.deploymentName] || PRESENTATION["gluon-gold-v3"], []);
+  const presentation = useMemo(() => getPresentation(env.deploymentName), []);
 
   const client = useMemo(() => {
     if (customClient) return customClient;

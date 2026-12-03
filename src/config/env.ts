@@ -4,6 +4,7 @@
  * @module config
  */
 import { DEPLOYMENTS, type GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
+import { getPresentation } from "./presentation";
 
 export interface EnvConfig {
   deploymentName: string;
@@ -44,6 +45,7 @@ export function validateEnv(): EnvConfig {
   }
 
   const foundDeployment = resolveDeployment(deploymentName, DEPLOYMENTS, testDeployments);
+  getPresentation(deploymentName);
 
   const nodeUrl = process.env.NEXT_PUBLIC_NODE_URL;
   if (!nodeUrl) {

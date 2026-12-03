@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, beforeEach, afterEach } from "bun:test";
 import { validateEnv, registerTestDeployment, resolveDeployment } from "@/config/env";
+import { getPresentation } from "@/config/presentation";
 import { syntheticGoldDeployment } from "./setup";
 
 describe("env.ts validation", () => {
@@ -140,6 +141,26 @@ describe("env.ts validation", () => {
       expect(() => resolveDeployment("unknown-v3", [syntheticGoldDeployment], new Map())).toThrow(
         'Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "unknown-v3" was not found in DEPLOYMENTS.'
       );
+    });
+  });
+
+  describe("presentation fail-closed validation", () => {
+    it("throws a Gluon UI configuration error when deployment has no PRESENTATION entry", () => {
+      registerTestDeployment({ ...syntheticGoldDeployment, name: "custom-unpresented-v3" });
+      process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT = "custom-unpresented-v3";
+      expect(() => validateEnv()).toThrow("Gluon UI configuration error:");
+      expect(() => validateEnv()).toThrow("has no PRESENTATION entry");
+      expect(() => getPresentation("custom-unpresented-v3")).toThrow("has no PRESENTATION entry");
+    });
+
+    it("accepts both gluon-gold-v3 and gluon-dollar-v3 presentations", () => {
+      expect(getPresentation("gluon-gold-v3").protocolName).toBe("GLUON GOLD");
+      expect(getPresentation("gluon-dollar-v3").protocolName).toBe("GLUON DOLLAR");
+
+      registerTestDeployment({ ...syntheticGoldDeployment, name: "gluon-dollar-v3" });
+      process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT = "gluon-dollar-v3";
+      const dollarEnv = validateEnv();
+      expect(dollarEnv.deploymentName).toBe("gluon-dollar-v3");
     });
   });
 });
