@@ -4,7 +4,7 @@
  * @module test
  */
 import { describe, expect, it, beforeEach, afterEach } from "bun:test";
-import { validateEnv, registerTestDeployment } from "@/config/env";
+import { validateEnv, registerTestDeployment, resolveDeployment } from "@/config/env";
 import { syntheticGoldDeployment } from "./setup";
 
 describe("env.ts validation", () => {
@@ -117,5 +117,29 @@ describe("env.ts validation", () => {
     delete process.env.NEXT_PUBLIC_SITE_URL;
     const config = validateEnv();
     expect(config.siteUrl).toBe("");
+  });
+
+  describe("resolveDeployment precedence", () => {
+    it("prefers testRegistry over bundled when both contain the same deployment name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const testGold = { ...syntheticGoldDeployment, oraclePoolNft: "test-oracle-nft" };
+      const testRegistry = new Map([[testGold.name, testGold]]);
+
+      const resolved = resolveDeployment(syntheticGoldDeployment.name, [bundledGold], testRegistry);
+      expect(resolved).toBe(testGold);
+      expect(resolved.oraclePoolNft).toBe("test-oracle-nft");
+    });
+
+    it("falls back to bundled when testRegistry does not contain the deployment name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const resolved = resolveDeployment(syntheticGoldDeployment.name, [bundledGold], new Map());
+      expect(resolved).toBe(bundledGold);
+    });
+
+    it("throws a Gluon UI configuration error for an unknown deployment name", () => {
+      expect(() => resolveDeployment("unknown-v3", [syntheticGoldDeployment], new Map())).toThrow(
+        'Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "unknown-v3" was not found in DEPLOYMENTS.'
+      );
+    });
   });
 });
