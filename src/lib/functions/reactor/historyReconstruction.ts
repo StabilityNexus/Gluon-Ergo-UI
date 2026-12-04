@@ -141,6 +141,12 @@ export function adaptExplorerBox(box: ExplorerBox): Box<Amount> {
     }
   }
 
+  const rawAssets = box.assets ?? [];
+  const allHaveIndex = rawAssets.every((a) => typeof a.index === "number" && Number.isFinite(a.index));
+  const orderedAssets = allHaveIndex
+    ? [...rawAssets].sort((a, b) => (a.index as number) - (b.index as number))
+    : rawAssets;
+
   return {
     boxId: box.boxId,
     transactionId: box.transactionId,
@@ -148,7 +154,7 @@ export function adaptExplorerBox(box: ExplorerBox): Box<Amount> {
     value: BigInt(box.value),
     ergoTree: box.ergoTree ?? "",
     index: box.index ?? 0,
-    assets: (box.assets ?? []).map((a) => ({
+    assets: orderedAssets.map((a) => ({
       tokenId: a.tokenId,
       amount: BigInt(a.amount),
     })),

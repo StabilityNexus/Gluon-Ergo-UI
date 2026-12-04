@@ -154,6 +154,46 @@ describe("B5 historyReconstruction", () => {
     expect(roundTripped.state.neutrons).toBe(hugeAmount);
   });
 
+  it("sorts Explorer assets by index ascending so shuffled asset arrays decode to the same state", () => {
+    const s0 = makeInitialState();
+    const baseBox = makeSyntheticExplorerReactorBox(s0, 1_200_005, "tx-0", "box-0", 10);
+    const indexedAssets = baseBox.assets.map((a, idx) => ({ ...a, index: idx }));
+
+    const orders = [
+      [0, 1, 2],
+      [1, 2, 0], // real Explorer order: neutron (1), proton (2), NFT (0)
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+
+    for (const order of orders) {
+      const shuffled: ExplorerBox = {
+        ...baseBox,
+        assets: order.map((idx) => indexedAssets[idx]),
+      };
+      const decoded = decodeExplorerReactorBox(shuffled, syntheticGoldDeployment);
+      expect(decoded).not.toBeNull();
+      expect(decoded!.state.value).toBe(s0.value);
+      expect(decoded!.state.neutrons).toBe(s0.neutrons);
+      expect(decoded!.state.protons).toBe(s0.protons);
+      expect(decoded!.state.pegFactor).toBe(s0.pegFactor);
+    }
+
+    // When an asset lacks `index`, original array order is preserved
+    const unindexed = adaptExplorerBox({
+      ...baseBox,
+      assets: [baseBox.assets[1], baseBox.assets[2], baseBox.assets[0]].map((a) => ({
+        tokenId: a.tokenId,
+        amount: a.amount,
+      })),
+    });
+    expect(unindexed.assets.map((a) => a.tokenId)).toEqual([
+      baseBox.assets[1].tokenId,
+      baseBox.assets[2].tokenId,
+      baseBox.assets[0].tokenId,
+    ]);
+  });
+
   it("parseExplorerJson leaves string contents and decimals untouched while preserving > 2^53 integers", () => {
     const raw = `{
       "name": "Token with \\"amount\\": 123 and \\"value\\": 456",
