@@ -88,7 +88,16 @@ describe.skipIf(!hasDollar)("real Explorer fixture: gluon-dollar-v3", () => {
     expect(decoded.ok).toBe(true);
     if (!decoded.ok) return;
 
-    expect(decoded.decoded.state.value).toBeGreaterThan(0n);
+    const { state } = decoded.decoded;
+    const oracleNano = 5_309_000_673n;
+    const snap = math.snapshot(state, deployment.minFee, oracleNano);
+
+    expect(state.value - deployment.minFee).toBe(2_000_000_000n);
+    expect(state.totalNeutrons - state.neutrons).toBe(226_031_239n);
+    expect(state.totalProtons - state.protons).toBe(800_000_000n);
+    expect(Number(snap.q) / Number(math.ONE)).toBeCloseTo(0.6, 5);
+    expect(state.pegFactor).toBe(1_000_000_000n);
+    expect(state.lastBucketBlock % 720n).toBe(0n);
   });
 
   it("proves plain JSON.parse loses precision on Dollar genesis token amount (> 2^53) compared to parseExplorerJson", () => {
