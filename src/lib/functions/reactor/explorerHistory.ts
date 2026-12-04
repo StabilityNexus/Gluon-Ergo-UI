@@ -10,6 +10,8 @@ import {
   getExplorerBoxHeight,
   heightToTimestamp,
   orderAndCheckContinuity,
+  selectReactorBoxes,
+  sortExplorerBoxes,
   type ExplorerBox,
   type HeaderAnchor,
   type OraclePoint,
@@ -401,7 +403,11 @@ async function runFetchDeploymentHistoryInputs(
     ? mergeReactorBoxes(overlapPrefix, activeBoxFetch.boxes, prefixLastGlobalIndex)
     : activeBoxFetch.boxes;
 
-  if (hasCache && overlapStart > 0 && orderAndCheckContinuity(reactorBoxes).incomplete) {
+  if (
+    hasCache &&
+    overlapStart > 0 &&
+    orderAndCheckContinuity(selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment)).incomplete
+  ) {
     activeBoxFetch = await fetchAllBoxesByTokenPaginated(
       explorerApiUrl,
       deployment.tokens.nft.id,

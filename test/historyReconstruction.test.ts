@@ -31,6 +31,7 @@ import {
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
   reconstructTransitionFee,
+  selectReactorBoxes,
   type ExplorerBox,
 } from "@/lib/functions/reactor/historyReconstruction";
 import { syntheticGoldDeployment } from "./setup";
@@ -888,5 +889,72 @@ describe("B5 historyReconstruction", () => {
     expect(rr!).toBeGreaterThan(102.4);
     expect(rr!).toBeLessThan(102.6);
     expect(rr!).not.toBe(102);
+  });
+
+  it("drops leading pre-genesis NFT mint box in selectReactorBoxes while flagging non-reactor boxes after the first reactor box as incomplete", () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+
+    const mintBox: ExplorerBox = {
+      boxId: "mint-box",
+      transactionId: "tx-mint",
+      creationHeight: 1_199_999,
+      globalIndex: 50,
+      spentTransactionId: "tx-0",
+      value: "1000000",
+      ergoTree: "0008cd03aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      assets: [{ tokenId: syntheticGoldDeployment.tokens.nft.id, amount: "1", index: 0 }],
+      additionalRegisters: {},
+    };
+    const r0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const r1 = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, null);
+
+    expect(selectReactorBoxes([mintBox, r0, r1], syntheticGoldDeployment).map((b) => b.boxId)).toEqual([
+      "box-0",
+      "box-1",
+    ]);
+
+    const feeRes = reconstructHistoryAndFees(
+      [mintBox, r0, r1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(feeRes.incomplete).toBe(false);
+    expect(feeRes.decodeError).toBeUndefined();
+    expect(feeRes.transitions).toHaveLength(1);
+
+    const snapRes = buildHistoricalSnapshots(
+      [mintBox, r0, r1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(snapRes.incomplete).toBe(false);
+    expect(snapRes.decodeError).toBeUndefined();
+    expect(snapRes.snapshots).toHaveLength(2);
+
+    // Non-reactor box AFTER the first reactor box is still an anomaly
+    const midNonReactor: ExplorerBox = {
+      ...mintBox,
+      boxId: "mid-non-reactor",
+      transactionId: "tx-1",
+      globalIndex: 150,
+      spentTransactionId: "tx-2",
+    };
+    const r0ToMid = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const r1AfterMid = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-2", "box-1", 200, null);
+    const badSnapRes = buildHistoricalSnapshots(
+      [r0ToMid, midNonReactor, r1AfterMid],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(badSnapRes.incomplete).toBe(true);
+    expect(badSnapRes.decodeError).toContain("mid-non-reactor");
   });
 });

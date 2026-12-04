@@ -275,6 +275,38 @@ export function heightToTimestamp(anchor: HeaderAnchor, height: number): number 
   return approximateTimestamp(height, anchor.height, anchor.timestamp);
 }
 
+export function sortExplorerBoxes(boxes: readonly ExplorerBox[]): ExplorerBox[] {
+  return [...boxes].sort((a, b) => {
+    if (a.globalIndex !== undefined && b.globalIndex !== undefined) {
+      return a.globalIndex - b.globalIndex;
+    }
+    return getExplorerBoxHeight(a) - getExplorerBoxHeight(b);
+  });
+}
+
+function isReactorBox(box: ExplorerBox, deployment: GluonDeployment): boolean {
+  if (box.ergoTree) {
+    return box.ergoTree.toLowerCase() === deployment.ergoTree.toLowerCase();
+  }
+  if (box.address) {
+    return box.address === deployment.address;
+  }
+  return false;
+}
+
+/**
+ * Drops leading pre-genesis boxes (such as the NFT mint P2PK box) whose ergoTree/address
+ * does not match the deployment's reactor contract, preserving order from the first reactor box onward.
+ */
+export function selectReactorBoxes(
+  boxes: readonly ExplorerBox[],
+  deployment: GluonDeployment
+): ExplorerBox[] {
+  const firstReactorIdx = boxes.findIndex((b) => isReactorBox(b, deployment));
+  if (firstReactorIdx === -1) return [];
+  return boxes.slice(firstReactorIdx);
+}
+
 /**
  * Sorts Explorer boxes by globalIndex (falling back to settlementHeight/creationHeight)
  * and verifies that each box N+1's creating transactionId equals box N's spentTransactionId.
@@ -287,12 +319,7 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
 } {
   if (boxes.length === 0) return { continuous: [], incomplete: false };
 
-  const sorted = [...boxes].sort((a, b) => {
-    if (a.globalIndex !== undefined && b.globalIndex !== undefined) {
-      return a.globalIndex - b.globalIndex;
-    }
-    return getExplorerBoxHeight(a) - getExplorerBoxHeight(b);
-  });
+  const sorted = sortExplorerBoxes(boxes);
 
   for (let i = 0; i < sorted.length - 1; i++) {
     const prev = sorted[i];
@@ -321,7 +348,8 @@ export function buildHistoricalSnapshots(
   latestHeight: number,
   latestTimestampMs: number
 ): { snapshots: GluonBoxSnapshot[]; incomplete: boolean; decodeError?: string } {
-  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
+  const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
+  const { continuous, incomplete } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   const snapshots: GluonBoxSnapshot[] = [];
@@ -575,7 +603,8 @@ export function reconstructHistoryAndFees(
   incomplete: boolean;
   decodeError?: string;
 } {
-  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
+  const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
+  const { continuous, incomplete } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const decodedBoxes: DecodedReactorBox[] = [];
   let hasUndecodable = false;

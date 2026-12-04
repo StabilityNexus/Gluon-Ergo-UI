@@ -11,7 +11,10 @@ import path from "node:path";
 import { DEPLOYMENTS, getDeployment, math } from "@stability-nexus/gluon-ergo-sdk";
 import { parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
 import {
+  buildHistoricalSnapshots,
   decodeExplorerReactorBoxResult,
+  selectReactorBoxes,
+  sortExplorerBoxes,
   type ExplorerBox,
 } from "@/lib/functions/reactor/historyReconstruction";
 
@@ -19,14 +22,14 @@ function hasBundledDeployment(name: string): boolean {
   return DEPLOYMENTS.some((d) => d.name === name);
 }
 
-function loadRawFixture(deploymentName: string): string {
+function loadRawFixture(deploymentName: string, fileName: string = "genesis-reactor-box.json"): string {
   const fixturePath = path.join(
     process.cwd(),
     "test",
     "fixtures",
     "explorer",
     deploymentName,
-    "genesis-reactor-box.json"
+    fileName
   );
   return fs.readFileSync(fixturePath, "utf8");
 }
@@ -69,6 +72,28 @@ describe.skipIf(!hasGold)("real Explorer fixture: gluon-gold-v3", () => {
     const lossyNeutron = String(lossy.assets[1]?.amount);
     expect(losslessNeutron).not.toBe(lossyNeutron);
   });
+
+  it("drops the real Gold NFT mint box and keeps the continuous genesis reactor box", () => {
+    const deployment = getDeployment("gluon-gold-v3");
+    const mintBox = parseExplorerJson<ExplorerBox>(loadRawFixture("gluon-gold-v3", "nft-mint-box.json"));
+    const genesisBox = parseExplorerJson<ExplorerBox>(loadRawFixture("gluon-gold-v3", "genesis-reactor-box.json"));
+
+    expect(mintBox.spentTransactionId).toBe(genesisBox.transactionId);
+
+    const selected = selectReactorBoxes(sortExplorerBoxes([mintBox, genesisBox]), deployment);
+    expect(selected.map((b) => b.boxId)).toEqual([genesisBox.boxId]);
+
+    const built = buildHistoricalSnapshots(
+      [mintBox, genesisBox],
+      [],
+      deployment,
+      genesisBox.creationHeight,
+      1_700_000_000_000
+    );
+    expect(built.incomplete).toBe(false);
+    expect(built.decodeError).toBeUndefined();
+    expect(built.snapshots).toHaveLength(1);
+  });
 });
 
 const hasDollar = hasBundledDeployment("gluon-dollar-v3");
@@ -108,5 +133,27 @@ describe.skipIf(!hasDollar)("real Explorer fixture: gluon-dollar-v3", () => {
     const losslessNeutron = String(lossless.assets.find((a) => a.index === 1)?.amount);
     const lossyNeutron = String(lossy.assets[1]?.amount);
     expect(losslessNeutron).not.toBe(lossyNeutron);
+  });
+
+  it("drops the real Dollar NFT mint box and keeps the continuous genesis reactor box", () => {
+    const deployment = getDeployment("gluon-dollar-v3");
+    const mintBox = parseExplorerJson<ExplorerBox>(loadRawFixture("gluon-dollar-v3", "nft-mint-box.json"));
+    const genesisBox = parseExplorerJson<ExplorerBox>(loadRawFixture("gluon-dollar-v3", "genesis-reactor-box.json"));
+
+    expect(mintBox.spentTransactionId).toBe(genesisBox.transactionId);
+
+    const selected = selectReactorBoxes(sortExplorerBoxes([genesisBox, mintBox]), deployment);
+    expect(selected.map((b) => b.boxId)).toEqual([genesisBox.boxId]);
+
+    const built = buildHistoricalSnapshots(
+      [genesisBox, mintBox],
+      [],
+      deployment,
+      genesisBox.creationHeight,
+      1_700_000_000_000
+    );
+    expect(built.incomplete).toBe(false);
+    expect(built.decodeError).toBeUndefined();
+    expect(built.snapshots).toHaveLength(1);
   });
 });
