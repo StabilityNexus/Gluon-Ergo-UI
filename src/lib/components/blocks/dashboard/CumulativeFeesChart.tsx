@@ -65,12 +65,12 @@ export function CumulativeFeesChart() {
             </p>
           )}
           {incomplete && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
               Partial history shown{incompleteReason ?? error ? ` (${incompleteReason ?? error})` : ""}
             </p>
           )}
           {!incomplete && chartData.length > 0 && (stale || error) && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
               Showing cached data — refresh failed{error ? `: ${error}` : ""}
             </p>
           )}

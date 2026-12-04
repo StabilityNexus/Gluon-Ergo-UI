@@ -28,6 +28,7 @@ import {
   decodeExplorerReactorBox,
   decodeExplorerReactorBoxResult,
   findNearestOraclePrice,
+  formatDecodeError,
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
   reconstructTransitionFee,
@@ -956,5 +957,31 @@ describe("B5 historyReconstruction", () => {
     );
     expect(badSnapRes.incomplete).toBe(true);
     expect(badSnapRes.decodeError).toContain("mid-non-reactor");
+  });
+
+  it("truncates long decodeError messages to <= 160 chars with shortened boxId and logs full error once", () => {
+    const longBoxId = "d8c34fab6e085121fdf4570dd32f630be82feec75fc4124742303192bf5d5368";
+    const longErr = `box has wrong ErgoTree: expected ${"ab".repeat(500)}, got ${"cd".repeat(500)}`;
+
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    };
+
+    try {
+      const formatted1 = formatDecodeError(longBoxId, longErr);
+      const formatted2 = formatDecodeError(longBoxId, longErr);
+
+      expect(formatted1).toBe(formatted2);
+      expect(formatted1.length).toBeLessThanOrEqual(160);
+      expect(formatted1).toContain("d8c34fab…5d5368");
+      expect(formatted1.endsWith("…")).toBe(true);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(longBoxId);
+      expect(warnings[0]).toContain(longErr);
+    } finally {
+      console.warn = origWarn;
+    }
   });
 });

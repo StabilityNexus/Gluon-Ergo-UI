@@ -341,6 +341,31 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
  * Builds historical GluonBoxSnapshot entries from decoded reactor boxes and oracle points.
  * Each box is priced using its own R9 pegFactor and the latest oracle box at or before its height.
  */
+const MAX_DECODE_ERROR_LENGTH = 160;
+const warnedDecodeErrors = new Set<string>();
+
+function shortenBoxId(boxId: string): string {
+  return boxId.length > 16 ? `${boxId.slice(0, 8)}…${boxId.slice(-6)}` : boxId;
+}
+
+/**
+ * Formats a concise, UI-safe decode error (<= 160 chars) with a shortened box ID,
+ * logging the full error once via console.warn for debugging.
+ */
+export function formatDecodeError(boxId: string, error: string): string {
+  const warnKey = `${boxId}:${error}`;
+  if (!warnedDecodeErrors.has(warnKey)) {
+    warnedDecodeErrors.add(warnKey);
+    console.warn(`[historyReconstruction] Failed to decode box ${boxId}: ${error}`);
+  }
+
+  const prefix = `Failed to decode box ${shortenBoxId(boxId)}: `;
+  const maxMsgLen = Math.max(16, MAX_DECODE_ERROR_LENGTH - prefix.length);
+  const shortMsg =
+    error.length > maxMsgLen ? `${error.slice(0, maxMsgLen - 1)}…` : error;
+  return `${prefix}${shortMsg}`;
+}
+
 export function buildHistoricalSnapshots(
   reactorBoxes: readonly ExplorerBox[],
   oraclePoints: readonly OraclePoint[],
@@ -360,7 +385,7 @@ export function buildHistoricalSnapshots(
     const res = decodeExplorerReactorBoxResult(rawBox, deployment);
     if (!res.ok) {
       hasUndecodable = true;
-      decodeError = `Failed to decode box ${res.boxId}: ${res.error}`;
+      decodeError = formatDecodeError(res.boxId, res.error);
       break;
     }
     const decoded = res.decoded;
@@ -614,7 +639,7 @@ export function reconstructHistoryAndFees(
     const res = decodeExplorerReactorBoxResult(rawBox, deployment);
     if (!res.ok) {
       hasUndecodable = true;
-      decodeError = `Failed to decode box ${res.boxId}: ${res.error}`;
+      decodeError = formatDecodeError(res.boxId, res.error);
       break;
     }
     decodedBoxes.push(res.decoded);
