@@ -1,0 +1,103 @@
+/**
+ * @file realExplorerFixtures.test.ts
+ * @description Regression tests against recorded mainnet Ergo Explorer v1 genesis reactor boxes.
+ * Skipped automatically when the installed @stability-nexus/gluon-ergo-sdk does not bundle the deployment record.
+ * @module test
+ */
+
+import { describe, it, expect } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { DEPLOYMENTS, getDeployment, math } from "@stability-nexus/gluon-ergo-sdk";
+import { parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
+import {
+  decodeExplorerReactorBoxResult,
+  type ExplorerBox,
+} from "@/lib/functions/reactor/historyReconstruction";
+
+function hasBundledDeployment(name: string): boolean {
+  return DEPLOYMENTS.some((d) => d.name === name);
+}
+
+function loadRawFixture(deploymentName: string): string {
+  const fixturePath = path.join(
+    process.cwd(),
+    "test",
+    "fixtures",
+    "explorer",
+    deploymentName,
+    "genesis-reactor-box.json"
+  );
+  return fs.readFileSync(fixturePath, "utf8");
+}
+
+const hasGold = hasBundledDeployment("gluon-gold-v3");
+if (!hasGold) {
+  console.info(
+    "[realExplorerFixtures] Skipping gluon-gold-v3 fixture tests: deployment record is not bundled in the installed SDK."
+  );
+}
+
+describe.skipIf(!hasGold)("real Explorer fixture: gluon-gold-v3", () => {
+  it("decodes the recorded Gold genesis box and matches expected reserve, supplies, q, pegFactor, and lastBucketBlock", () => {
+    const deployment = getDeployment("gluon-gold-v3");
+    const rawText = loadRawFixture("gluon-gold-v3");
+    const box = parseExplorerJson<ExplorerBox>(rawText);
+
+    const decoded = decodeExplorerReactorBoxResult(box, deployment);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+
+    const { state } = decoded.decoded;
+    const oracleNano = 583_309_244_900_102n;
+    const snap = math.snapshot(state, deployment.minFee, oracleNano);
+
+    expect(state.value - deployment.minFee).toBe(2_000_000_000n);
+    expect(state.totalNeutrons - state.neutrons).toBe(2_057_227n);
+    expect(state.totalProtons - state.protons).toBe(800_000_000n);
+    expect(Number(snap.q) / Number(math.ONE)).toBeCloseTo(0.599999763, 9);
+    expect(state.pegFactor).toBe(1_000_000n);
+    expect(state.lastBucketBlock).toBe(1_928_880n);
+  });
+
+  it("proves plain JSON.parse loses precision on Gold genesis token amount (> 2^53) compared to parseExplorerJson", () => {
+    const rawText = loadRawFixture("gluon-gold-v3");
+    const lossless = parseExplorerJson<ExplorerBox>(rawText);
+    const lossy = JSON.parse(rawText) as { assets: Array<{ amount: number }> };
+
+    const losslessNeutron = String(lossless.assets.find((a) => a.index === 1)?.amount);
+    const lossyNeutron = String(lossy.assets[1]?.amount);
+    expect(losslessNeutron).not.toBe(lossyNeutron);
+  });
+});
+
+const hasDollar = hasBundledDeployment("gluon-dollar-v3");
+if (!hasDollar) {
+  console.info(
+    "[realExplorerFixtures] Skipping gluon-dollar-v3 fixture tests: deployment record is not bundled in the installed SDK."
+  );
+}
+
+describe.skipIf(!hasDollar)("real Explorer fixture: gluon-dollar-v3", () => {
+  it("decodes the recorded Dollar genesis box via getDeployment and parseExplorerJson", () => {
+    const deployment = getDeployment("gluon-dollar-v3");
+    const rawText = loadRawFixture("gluon-dollar-v3");
+    const box = parseExplorerJson<ExplorerBox>(rawText);
+
+    const decoded = decodeExplorerReactorBoxResult(box, deployment);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+
+    expect(decoded.decoded.state.value).toBeGreaterThan(0n);
+  });
+
+  it("proves plain JSON.parse loses precision on Dollar genesis token amount (> 2^53) compared to parseExplorerJson", () => {
+    const rawText = loadRawFixture("gluon-dollar-v3");
+    const lossless = parseExplorerJson<ExplorerBox>(rawText);
+    const lossy = JSON.parse(rawText) as { assets: Array<{ amount: number }> };
+
+    const losslessNeutron = String(lossless.assets.find((a) => a.index === 1)?.amount);
+    const lossyNeutron = String(lossy.assets[1]?.amount);
+    expect(losslessNeutron).not.toBe(lossyNeutron);
+  });
+});
