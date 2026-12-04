@@ -27,6 +27,7 @@ export interface UseGluonFeeBreakdownResult {
   loading: boolean;
   error: string | null;
   incomplete: boolean;
+  incompleteReason: string | null;
   stale: boolean;
 }
 
@@ -40,6 +41,7 @@ interface CacheEntry {
   transitions: TransitionFee[];
   markers: ProtocolEventMarker[];
   incomplete?: boolean;
+  incompleteReason?: string | null;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -72,6 +74,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [incomplete, setIncomplete] = useState(false);
+  const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -88,6 +91,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setTransitions(cached.transitions);
           setMarkers(cached.markers);
           setIncomplete(Boolean(cached.incomplete));
+          setIncompleteReason(cached.incompleteReason ?? null);
           setStale(false);
           setLoading(false);
         }
@@ -99,6 +103,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
         setTransitions(cached.transitions);
         setMarkers(cached.markers);
         setIncomplete(Boolean(cached.incomplete));
+        setIncompleteReason(cached.incompleteReason ?? null);
       }
 
       try {
@@ -138,7 +143,8 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setTransitions(result.transitions);
           setMarkers(result.markers);
           setIncomplete(isIncomplete);
-          setError(partialError ?? result.decodeError ?? null);
+          setIncompleteReason(result.decodeError ?? null);
+          setError(partialError ?? null);
           setStale(Boolean(partialError && (result.points.length > 0 || (cached?.points.length ?? 0) > 0)));
           setLoading(false);
         }
@@ -153,6 +159,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
             fetchedAt: Date.now(),
             ...result,
             incomplete: isIncomplete,
+            incompleteReason: result.decodeError ?? null,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
@@ -174,5 +181,5 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
     };
   }, [deployment]);
 
-  return { points, transitions, markers, loading, error, incomplete, stale };
+  return { points, transitions, markers, loading, error, incomplete, incompleteReason, stale };
 }

@@ -46,6 +46,7 @@ export function GaucYieldChart() {
     loading: feesLoading,
     error: feesError,
     incomplete: feesIncomplete,
+    incompleteReason: feesIncompleteReason,
     stale: feesStale,
   } = useGluonFeeBreakdown();
   const {
@@ -53,6 +54,7 @@ export function GaucYieldChart() {
     loading: historyLoading,
     error: historyError,
     incomplete: historyIncomplete,
+    incompleteReason: historyIncompleteReason,
     stale: historyStale,
   } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
@@ -61,6 +63,7 @@ export function GaucYieldChart() {
   const loading = feesLoading || historyLoading;
   const error = feesError ?? historyError;
   const incomplete = feesIncomplete || historyIncomplete;
+  const incompleteReason = feesIncompleteReason ?? historyIncompleteReason;
   const stale = feesStale || historyStale;
 
   const protonName = deployment.tokens.proton.name;
@@ -107,7 +110,7 @@ export function GaucYieldChart() {
             </p>
             {incomplete && (
               <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                Partial history shown{error ? ` (${error})` : ""}
+                Partial history shown{incompleteReason ?? error ? ` (${incompleteReason ?? error})` : ""}
               </p>
             )}
             {!incomplete && chartData.length > 0 && (stale || error) && (

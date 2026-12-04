@@ -28,6 +28,7 @@ export interface UseGluonTransactionHistoryResult {
   error: string | null;
   totalCount: number;
   incomplete: boolean;
+  incompleteReason: string | null;
   stale: boolean;
 }
 
@@ -41,6 +42,7 @@ interface CacheEntry {
   anchor?: HeaderAnchor;
   totalCount: number;
   incomplete?: boolean;
+  incompleteReason?: string | null;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -79,6 +81,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [incomplete, setIncomplete] = useState(false);
+  const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -95,6 +98,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
           setTotalCount(cached.totalCount);
           setIncomplete(Boolean(cached.incomplete));
+          setIncompleteReason(cached.incompleteReason ?? null);
           setStale(false);
           setLoading(false);
         }
@@ -106,6 +110,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
         setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
         setTotalCount(cached.totalCount);
         setIncomplete(Boolean(cached.incomplete));
+        setIncompleteReason(cached.incompleteReason ?? null);
       }
 
       try {
@@ -145,7 +150,8 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setAnchor(anchor);
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
-          setError(partialError ?? built.decodeError ?? null);
+          setIncompleteReason(built.decodeError ?? null);
+          setError(partialError ?? null);
           setStale(Boolean(partialError && (built.snapshots.length > 0 || (cached?.snapshots.length ?? 0) > 0)));
           setLoading(false);
         }
@@ -162,6 +168,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
             anchor,
             totalCount: built.snapshots.length,
             incomplete: isIncomplete,
+            incompleteReason: built.decodeError ?? null,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
@@ -183,5 +190,5 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
     };
   }, [deployment]);
 
-  return { snapshots, anchor, loading, error, totalCount, incomplete, stale };
+  return { snapshots, anchor, loading, error, totalCount, incomplete, incompleteReason, stale };
 }

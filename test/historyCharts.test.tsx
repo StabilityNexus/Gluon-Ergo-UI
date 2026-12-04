@@ -326,5 +326,50 @@ describe("B5 dashboard charts", () => {
         rendered.unmount();
       }
     });
+
+    it("shows Partial history shown with incompleteReason on decode failure with cached data, and NOT refresh-failed warning", async () => {
+      const decodeMsg = "Failed to decode box box-corrupt: invalid R4";
+      window.localStorage.setItem(
+        FEE_CACHE_KEY,
+        JSON.stringify({
+          fetchedAt: Date.now(),
+          incomplete: true,
+          incompleteReason: decodeMsg,
+          transitions: [],
+          markers: [],
+          points: [SAMPLE_FEE_POINT],
+        })
+      );
+      window.localStorage.setItem(
+        TX_CACHE_KEY,
+        JSON.stringify({
+          fetchedAt: Date.now(),
+          totalCount: 1,
+          incomplete: true,
+          incompleteReason: decodeMsg,
+          anchor: { height: 1_200_010, timestamp: 1_700_000_000_000 },
+          snapshots: [SAMPLE_SNAPSHOT],
+        })
+      );
+
+      for (const ChartComponent of [
+        GaucYieldChart,
+        GaucLeverageChart,
+        ReserveRatioChart,
+        CumulativeFeesChart,
+      ]) {
+        const rendered = render(
+          <GluonProvider client={makeTestClient()}>
+            <ChartComponent />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(screen.getByText(`Partial history shown (${decodeMsg})`)).toBeTruthy();
+        });
+        expect(screen.queryByText(/Showing cached data — refresh failed/)).toBeNull();
+        expect(rendered.container.querySelector(".recharts-responsive-container")).toBeTruthy();
+        rendered.unmount();
+      }
+    });
   });
 });
