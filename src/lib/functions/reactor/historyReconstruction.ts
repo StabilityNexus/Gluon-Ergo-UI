@@ -166,6 +166,39 @@ export function getExplorerBoxHeight(box: Pick<ExplorerBox, "creationHeight" | "
   return box.settlementHeight ?? box.creationHeight;
 }
 
+export type DecodeReactorBoxResult =
+  | { ok: true; decoded: DecodedReactorBox }
+  | { ok: false; boxId: string; error: string };
+
+/**
+ * Decodes an Explorer reactor box using the SDK's readReactor(box, deployment),
+ * returning either the decoded box or the underlying error reason.
+ */
+export function decodeExplorerReactorBoxResult(
+  box: ExplorerBox,
+  deployment: GluonDeployment
+): DecodeReactorBoxResult {
+  try {
+    const adapted = adaptExplorerBox(box);
+    const { state } = readReactor(adapted, deployment);
+    return {
+      ok: true,
+      decoded: {
+        boxId: box.boxId,
+        txId: box.transactionId,
+        height: getExplorerBoxHeight(box),
+        state,
+      },
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      boxId: box.boxId,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /**
  * Decodes an Explorer reactor box using the SDK's readReactor(box, deployment).
  * Returns null if the box lacks required registers or fails v3 decoding.
@@ -174,18 +207,8 @@ export function decodeExplorerReactorBox(
   box: ExplorerBox,
   deployment: GluonDeployment
 ): DecodedReactorBox | null {
-  try {
-    const adapted = adaptExplorerBox(box);
-    const { state } = readReactor(adapted, deployment);
-    return {
-      boxId: box.boxId,
-      txId: box.transactionId,
-      height: getExplorerBoxHeight(box),
-      state,
-    };
-  } catch {
-    return null;
-  }
+  const res = decodeExplorerReactorBoxResult(box, deployment);
+  return res.ok ? res.decoded : null;
 }
 
 /**
@@ -297,19 +320,22 @@ export function buildHistoricalSnapshots(
   deployment: GluonDeployment,
   latestHeight: number,
   latestTimestampMs: number
-): { snapshots: GluonBoxSnapshot[]; incomplete: boolean } {
+): { snapshots: GluonBoxSnapshot[]; incomplete: boolean; decodeError?: string } {
   const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   const snapshots: GluonBoxSnapshot[] = [];
   let hasUndecodable = false;
+  let decodeError: string | undefined;
 
   for (const rawBox of continuous) {
-    const decoded = decodeExplorerReactorBox(rawBox, deployment);
-    if (!decoded) {
+    const res = decodeExplorerReactorBoxResult(rawBox, deployment);
+    if (!res.ok) {
       hasUndecodable = true;
+      decodeError = `Failed to decode box ${res.boxId}: ${res.error}`;
       break;
     }
+    const decoded = res.decoded;
 
     const oracleNano = findNearestOraclePrice(sortedOracle, decoded.height);
     let reserveRatioPct: number | null = null;
@@ -342,7 +368,7 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  return { snapshots, incomplete: incomplete || hasUndecodable };
+  return { snapshots, incomplete: incomplete || hasUndecodable, decodeError };
 }
 
 /**
@@ -547,19 +573,22 @@ export function reconstructHistoryAndFees(
   points: CumulativeFeePoint[];
   markers: ProtocolEventMarker[];
   incomplete: boolean;
+  decodeError?: string;
 } {
   const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const decodedBoxes: DecodedReactorBox[] = [];
   let hasUndecodable = false;
+  let decodeError: string | undefined;
 
   for (const rawBox of continuous) {
-    const decoded = decodeExplorerReactorBox(rawBox, deployment);
-    if (!decoded) {
+    const res = decodeExplorerReactorBoxResult(rawBox, deployment);
+    if (!res.ok) {
       hasUndecodable = true;
+      decodeError = `Failed to decode box ${res.boxId}: ${res.error}`;
       break;
     }
-    decodedBoxes.push(decoded);
+    decodedBoxes.push(res.decoded);
   }
 
   const transitions: TransitionFee[] = [];
@@ -621,5 +650,5 @@ export function reconstructHistoryAndFees(
     });
   }
 
-  return { transitions, points, markers, incomplete: incomplete || hasUndecodable };
+  return { transitions, points, markers, incomplete: incomplete || hasUndecodable, decodeError };
 }

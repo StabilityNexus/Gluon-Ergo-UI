@@ -138,7 +138,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           setTransitions(result.transitions);
           setMarkers(result.markers);
           setIncomplete(isIncomplete);
-          setError(partialError ?? null);
+          setError(partialError ?? result.decodeError ?? null);
           setStale(Boolean(partialError && (result.points.length > 0 || (cached?.points.length ?? 0) > 0)));
           setLoading(false);
         }

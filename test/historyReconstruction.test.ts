@@ -26,6 +26,7 @@ import {
   classifyTransition,
   decodeExplorerOraclePoint,
   decodeExplorerReactorBox,
+  decodeExplorerReactorBoxResult,
   findNearestOraclePrice,
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
@@ -823,6 +824,7 @@ describe("B5 historyReconstruction", () => {
     );
     expect(feeRes.incomplete).toBe(true);
     expect(feeRes.transitions).toHaveLength(0);
+    expect(feeRes.decodeError).toContain("box-1");
 
     const snapRes = buildHistoricalSnapshots(
       [boxA, boxBCorrupt, boxC],
@@ -833,6 +835,15 @@ describe("B5 historyReconstruction", () => {
     );
     expect(snapRes.incomplete).toBe(true);
     expect(snapRes.snapshots).toHaveLength(1);
+    expect(snapRes.decodeError).toContain("box-1");
+
+    const directErr = decodeExplorerReactorBoxResult(boxBCorrupt, syntheticGoldDeployment);
+    expect(directErr.ok).toBe(false);
+    if (!directErr.ok) {
+      expect(directErr.boxId).toBe("box-1");
+      expect(directErr.error.length).toBeGreaterThan(0);
+      expect(feeRes.decodeError).toContain(directErr.error);
+    }
   });
 
   it("marks incomplete with reason missing-successor when the last box has a non-null spentTransactionId", () => {

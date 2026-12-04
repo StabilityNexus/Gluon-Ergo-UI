@@ -145,7 +145,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           setAnchor(anchor);
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
-          setError(partialError ?? null);
+          setError(partialError ?? built.decodeError ?? null);
           setStale(Boolean(partialError && (built.snapshots.length > 0 || (cached?.snapshots.length ?? 0) > 0)));
           setLoading(false);
         }
