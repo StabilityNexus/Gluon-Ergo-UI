@@ -38,13 +38,13 @@ export function resolveDeployment(
   throw new Error(`Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "${name}" was not found in DEPLOYMENTS.`);
 }
 
-export function validateEnv(): EnvConfig {
+export function validateEnv(bundledDeployments: readonly GluonDeployment[] = DEPLOYMENTS): EnvConfig {
   const deploymentName = process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT;
   if (!deploymentName) {
     throw new Error("Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT is required.");
   }
 
-  const foundDeployment = resolveDeployment(deploymentName, DEPLOYMENTS, testDeployments);
+  const foundDeployment = resolveDeployment(deploymentName, bundledDeployments, testDeployments);
   getPresentation(deploymentName);
 
   const nodeUrl = process.env.NEXT_PUBLIC_NODE_URL;

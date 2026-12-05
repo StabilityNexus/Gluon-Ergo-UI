@@ -142,6 +142,15 @@ describe("env.ts validation", () => {
         'Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "unknown-v3" was not found in DEPLOYMENTS.'
       );
     });
+
+    it("validateEnv() prefers registered testDeployments over bundledDeployments of the same name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const registeredGold = { ...syntheticGoldDeployment, oraclePoolNft: "registered-oracle-nft" };
+      registerTestDeployment(registeredGold);
+
+      const config = validateEnv([bundledGold]);
+      expect(config.deployment).toBe(registeredGold);
+    });
   });
 
   describe("presentation fail-closed validation", () => {
