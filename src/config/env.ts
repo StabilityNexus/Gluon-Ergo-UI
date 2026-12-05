@@ -4,6 +4,7 @@
  * @module config
  */
 import { DEPLOYMENTS, type GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
+import { getPresentation } from "./presentation";
 
 export interface EnvConfig {
   deploymentName: string;
@@ -23,17 +24,28 @@ export function registerTestDeployment(deployment: GluonDeployment): void {
   testDeployments.set(deployment.name, deployment);
 }
 
-export function validateEnv(): EnvConfig {
+export function resolveDeployment(
+  name: string,
+  bundled: readonly GluonDeployment[],
+  testRegistry: ReadonlyMap<string, GluonDeployment>
+): GluonDeployment {
+  const fromTest = testRegistry.get(name);
+  if (fromTest) return fromTest;
+
+  const fromBundled = bundled.find((d) => d.name === name);
+  if (fromBundled) return fromBundled;
+
+  throw new Error(`Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "${name}" was not found in DEPLOYMENTS.`);
+}
+
+export function validateEnv(bundledDeployments: readonly GluonDeployment[] = DEPLOYMENTS): EnvConfig {
   const deploymentName = process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT;
   if (!deploymentName) {
     throw new Error("Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT is required.");
   }
 
-  const allDeployments: readonly GluonDeployment[] = [...DEPLOYMENTS, ...Array.from(testDeployments.values())];
-  const foundDeployment = allDeployments.find((d) => d.name === deploymentName);
-  if (!foundDeployment) {
-    throw new Error(`Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "${deploymentName}" was not found in DEPLOYMENTS.`);
-  }
+  const foundDeployment = resolveDeployment(deploymentName, bundledDeployments, testDeployments);
+  getPresentation(deploymentName);
 
   const nodeUrl = process.env.NEXT_PUBLIC_NODE_URL;
   if (!nodeUrl) {

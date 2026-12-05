@@ -4,7 +4,8 @@
  * @module test
  */
 import { describe, expect, it, beforeEach, afterEach } from "bun:test";
-import { validateEnv, registerTestDeployment } from "@/config/env";
+import { validateEnv, registerTestDeployment, resolveDeployment } from "@/config/env";
+import { getPresentation } from "@/config/presentation";
 import { syntheticGoldDeployment } from "./setup";
 
 describe("env.ts validation", () => {
@@ -117,5 +118,65 @@ describe("env.ts validation", () => {
     delete process.env.NEXT_PUBLIC_SITE_URL;
     const config = validateEnv();
     expect(config.siteUrl).toBe("");
+  });
+
+  describe("resolveDeployment precedence", () => {
+    it("prefers testRegistry over bundled when both contain the same deployment name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const testGold = { ...syntheticGoldDeployment, oraclePoolNft: "test-oracle-nft" };
+      const testRegistry = new Map([[testGold.name, testGold]]);
+
+      const resolved = resolveDeployment(syntheticGoldDeployment.name, [bundledGold], testRegistry);
+      expect(resolved).toBe(testGold);
+      expect(resolved.oraclePoolNft).toBe("test-oracle-nft");
+    });
+
+    it("falls back to bundled when testRegistry does not contain the deployment name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const resolved = resolveDeployment(syntheticGoldDeployment.name, [bundledGold], new Map());
+      expect(resolved).toBe(bundledGold);
+    });
+
+    it("throws a Gluon UI configuration error for an unknown deployment name", () => {
+      expect(() => resolveDeployment("unknown-v3", [syntheticGoldDeployment], new Map())).toThrow(
+        'Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "unknown-v3" was not found in DEPLOYMENTS.'
+      );
+    });
+
+    it("validateEnv() prefers registered testDeployments over bundledDeployments of the same name", () => {
+      const bundledGold = { ...syntheticGoldDeployment, oraclePoolNft: "bundled-oracle-nft" };
+      const registeredGold = { ...syntheticGoldDeployment, oraclePoolNft: "registered-oracle-nft" };
+      registerTestDeployment(registeredGold);
+
+      const config = validateEnv([bundledGold]);
+      expect(config.deployment).toBe(registeredGold);
+    });
+  });
+
+  describe("presentation fail-closed validation", () => {
+    it("throws a Gluon UI configuration error when deployment has no PRESENTATION entry", () => {
+      registerTestDeployment({ ...syntheticGoldDeployment, name: "custom-unpresented-v3" });
+      process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT = "custom-unpresented-v3";
+      expect(() => validateEnv()).toThrow("Gluon UI configuration error:");
+      expect(() => validateEnv()).toThrow("has no PRESENTATION entry");
+      expect(() => getPresentation("custom-unpresented-v3")).toThrow("has no PRESENTATION entry");
+    });
+
+    it("accepts both gluon-gold-v3 and gluon-dollar-v3 presentations", () => {
+      expect(getPresentation("gluon-gold-v3").protocolName).toBe("GLUON GOLD");
+      expect(getPresentation("gluon-dollar-v3").protocolName).toBe("GLUON DOLLAR");
+
+      registerTestDeployment({ ...syntheticGoldDeployment, name: "gluon-dollar-v3" });
+      process.env.NEXT_PUBLIC_GLUON_DEPLOYMENT = "gluon-dollar-v3";
+      const dollarEnv = validateEnv();
+      expect(dollarEnv.deploymentName).toBe("gluon-dollar-v3");
+    });
+
+    it("rejects inherited Object.prototype keys like constructor, toString, and __proto__", () => {
+      for (const inheritedName of ["constructor", "toString", "__proto__"]) {
+        expect(() => getPresentation(inheritedName)).toThrow("Gluon UI configuration error:");
+        expect(() => getPresentation(inheritedName)).toThrow("has no PRESENTATION entry");
+      }
+    });
   });
 });
