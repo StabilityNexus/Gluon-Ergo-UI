@@ -162,5 +162,12 @@ describe("env.ts validation", () => {
       const dollarEnv = validateEnv();
       expect(dollarEnv.deploymentName).toBe("gluon-dollar-v3");
     });
+
+    it("rejects inherited Object.prototype keys like constructor, toString, and __proto__", () => {
+      for (const inheritedName of ["constructor", "toString", "__proto__"]) {
+        expect(() => getPresentation(inheritedName)).toThrow("Gluon UI configuration error:");
+        expect(() => getPresentation(inheritedName)).toThrow("has no PRESENTATION entry");
+      }
+    });
   });
 });
