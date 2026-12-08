@@ -9,7 +9,8 @@ import { render, waitFor, act, cleanup } from "@testing-library/react";
 import { GluonProvider } from "@/lib/providers/GluonProvider";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { FakeGluonClient, createFakeChainState } from "./fakeClient";
-import type { GluonClient } from "@stability-nexus/gluon-ergo-sdk";
+import { syntheticGoldDeployment } from "./setup";
+import { GluonClient } from "@stability-nexus/gluon-ergo-sdk";
 
 function ConsumerComponent() {
   const { status, snapshot, error } = useGluon();
@@ -349,5 +350,43 @@ describe("GluonProvider", () => {
     // No timer polling should have triggered
     const laterFetchCount = fakeClient.calls.filter((c) => c.method === "fetchChainState").length;
     expect(laterFetchCount).toBe(1);
+  });
+
+  it("completes /info with a raw GluonClient and strict fetch because SDK >= 2.1.0 binds fetch itself", async () => {
+    const originalFetch = globalThis.fetch;
+    const strictFetch = function (this: unknown, input: Parameters<typeof fetch>[0]) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      const url = String(input);
+      if (url.endsWith("/info")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ fullHeight: 1_250_000, parameters: {} }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    };
+
+    globalThis.fetch = Object.assign(strictFetch, { preconnect: originalFetch.preconnect });
+    try {
+      // SDK >= 2.1.0 binds globalThis.fetch inside ErgoNode itself, so a raw GluonClient without
+      // a UI fetch wrapper must not trigger "Illegal invocation" when calling this.fetch(...).
+      const client = new GluonClient({
+        deployment: syntheticGoldDeployment,
+        nodeUrl: "https://node.example",
+      });
+      const info = await client.node.info();
+      expect(info.fullHeight).toBe(1_250_000);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
