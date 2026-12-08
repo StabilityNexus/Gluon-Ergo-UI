@@ -4,10 +4,10 @@
 
 Upstream (`StabilityNexus/Gluon-Ergo-UI`) holds all shared application code on `main`. Each deployment has its own fork repository that builds and publishes a single static site:
 
-| Deployment | SDK ID | Fork Repository | Custom Domain |
-|---|---|---|---|
-| Gold | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | `https://gold.ergo.gluon.stability.nexus/` |
-| Dollar | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | `https://dollar.ergo.gluon.stability.nexus/` |
+| Deployment | SDK ID | Tokens (Neutron / Proton) | Fork Repository | Custom Domain |
+|---|---|---|---|---|
+| Gold | `gluon-gold-v3` | `GOLD3` / `GRS` | `StabilityNexus/Gluon-Ergo-UI-Gold` | `https://gold.ergo.gluon.stability.nexus/` |
+| Dollar | `gluon-dollar-v3` | `USDG` / `USDRS` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | `https://dollar.ergo.gluon.stability.nexus/` |
 
 A push to a fork's `main` branch runs `.github/workflows/pages.yml`, which type-checks, tests, builds the static Next.js export (`out/`) with the fork's `.env.production`, and deploys it to GitHub Pages. In upstream, `pages.yml` skips its jobs because upstream has no `.env.production` and does not publish a site.
 
@@ -18,7 +18,7 @@ A push to a fork's `main` branch runs `.github/workflows/pages.yml`, which type-
 ## 2. Prerequisites
 
 1. **Organization permissions:** Ability to create repositories in `StabilityNexus` and configure Pages/Environments.
-2. **Upstream code:** `StabilityNexus/Gluon-Ergo-UI` `main` depends on `@stability-nexus/gluon-ergo-sdk` `2.0.0` (or later) bundling the target deployment. You can print a deployment's reactor address from upstream with:
+2. **Upstream code:** `StabilityNexus/Gluon-Ergo-UI` `main` depends on `@stability-nexus/gluon-ergo-sdk` `2.1.1` (or later) bundling the target deployment. You can print a deployment's reactor address from upstream with:
    ```sh
    node -e "import('@stability-nexus/gluon-ergo-sdk').then(s => console.log(s.getDeployment('gluon-gold-v3').address))"
    ```
@@ -57,8 +57,7 @@ Both workflows live in upstream and reach forks via merge:
 
 - **`.github/workflows/ci.yml`** (runs on push and pull request in both upstream and forks):
   - Enforces that upstream (`StabilityNexus/Gluon-Ergo-UI`) never contains `.env.production`.
-  - Falls back to `.env.example` when `.env.production` is absent.
-  - Runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`, `bun test`, and `bun run build`.
+  - Runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`, `bun test`, and a build matrix (`bun run build`) for both `gluon-gold-v3` and `gluon-dollar-v3`.
 - **`.github/workflows/pages.yml`** (runs on push to `main` or manual dispatch):
   - Skipped in `StabilityNexus/Gluon-Ergo-UI`.
   - In forks, runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun test`, `bun run build` (using the fork's `.env.production`), uploads `out/`, and deploys to GitHub Pages.

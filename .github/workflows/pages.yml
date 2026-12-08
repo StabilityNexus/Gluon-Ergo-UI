@@ -1,5 +1,4 @@
-# This workflow runs only in deployment forks and fails until the SDK bundles a
-# deployment record (plan A7) and the fork has a .env.production.
+# This workflow runs only in deployment forks (which commit their own .env.production).
 name: Deploy to GitHub Pages
 
 on:
