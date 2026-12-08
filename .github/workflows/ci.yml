@@ -26,11 +26,35 @@ jobs:
       - name: Upstream must not contain deployment configuration
         if: github.repository == 'StabilityNexus/Gluon-Ergo-UI'
         run: test ! -f .env.production
-      - name: Use the example configuration where a repository has none
-        run: test -f .env.production || cp .env.example .env.production
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
       - run: bun test
-      # TODO: enable bun run build once the SDK bundles a live deployment record
-      # - run: bun run build
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - deployment: gluon-gold-v3
+            site_url: https://gold.ergo.gluon.stability.nexus/
+          - deployment: gluon-dollar-v3
+            site_url: https://dollar.ergo.gluon.stability.nexus/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Build ${{ matrix.deployment }}
+        env:
+          NEXT_PUBLIC_GLUON_DEPLOYMENT: ${{ matrix.deployment }}
+          NEXT_PUBLIC_NODE_URL: https://node.sigmaspace.io
+          NEXT_PUBLIC_SITE_URL: ${{ matrix.site_url }}
+        run: bun run build
