@@ -116,6 +116,100 @@ export function formatDriftRatio(pegFactor: bigint, initialPegFactor: bigint): s
   return `${prefix}${whole.toString()}.${frac}`;
 }
 
+export const RESERVE_RATIO_MIN = 100;
+export const RESERVE_RATIO_MAX = 300;
+export const RESERVE_RATIO_HEALTHY_MIN = 102;
+export const RESERVE_RATIO_HEALTHY_MAX = 200;
+
+export interface ReserveRatioGaugeState {
+  valid: boolean;
+  valueText: string;
+  ariaValueNow: number;
+  fillPercent: number;
+  bandStartPercent: number;
+  bandEndPercent: number;
+  healthy: boolean;
+}
+
+/**
+ * Maps snapshot.reserveRatio (percentage, e.g. 155) onto a 100%–300% gauge scale
+ * with healthy band ticks at ~102%–200% (corresponding to q 98%–50%).
+ * Clamps above 300% with text ">300%" and returns "—" for missing/invalid inputs.
+ */
+export function reserveRatioGaugeState(
+  reserveRatio: number | null | undefined
+): ReserveRatioGaugeState {
+  const span = RESERVE_RATIO_MAX - RESERVE_RATIO_MIN;
+  const bandStartPercent = ((RESERVE_RATIO_HEALTHY_MIN - RESERVE_RATIO_MIN) / span) * 100;
+  const bandEndPercent = ((RESERVE_RATIO_HEALTHY_MAX - RESERVE_RATIO_MIN) / span) * 100;
+
+  if (
+    reserveRatio === null ||
+    reserveRatio === undefined ||
+    !Number.isFinite(reserveRatio) ||
+    reserveRatio <= 0
+  ) {
+    return {
+      valid: false,
+      valueText: "—",
+      ariaValueNow: RESERVE_RATIO_MIN,
+      fillPercent: 0,
+      bandStartPercent,
+      bandEndPercent,
+      healthy: false,
+    };
+  }
+
+  const healthy =
+    reserveRatio >= RESERVE_RATIO_HEALTHY_MIN && reserveRatio <= RESERVE_RATIO_HEALTHY_MAX;
+
+  if (reserveRatio > RESERVE_RATIO_MAX) {
+    return {
+      valid: true,
+      valueText: ">300%",
+      ariaValueNow: RESERVE_RATIO_MAX,
+      fillPercent: 100,
+      bandStartPercent,
+      bandEndPercent,
+      healthy: false,
+    };
+  }
+
+  const rounded = Math.round(reserveRatio);
+  if (reserveRatio < RESERVE_RATIO_MIN) {
+    return {
+      valid: true,
+      valueText: `${rounded}%`,
+      ariaValueNow: RESERVE_RATIO_MIN,
+      fillPercent: 0,
+      bandStartPercent,
+      bandEndPercent,
+      healthy: false,
+    };
+  }
+
+  const fillPercent = Number((((reserveRatio - RESERVE_RATIO_MIN) * 100) / span).toFixed(2));
+  return {
+    valid: true,
+    valueText: `${rounded}%`,
+    ariaValueNow: Number(reserveRatio.toFixed(1)),
+    fillPercent,
+    bandStartPercent,
+    bandEndPercent,
+    healthy,
+  };
+}
+
+/**
+ * Builds the human-readable health status text with direction when outside [50%, 98%].
+ */
+export function formatHealthStatusLabel(q: bigint, healthy: boolean): string {
+  if (healthy) return "Healthy";
+  if (q < HEALTHY_Q_MIN) return "Outside the healthy range (below 50%)";
+  if (q > HEALTHY_Q_MAX) return "Outside the healthy range (above 98%)";
+  return "Outside the healthy range";
+}
+
 /**
  * Formats a nanoERG price value as "<decimal> ERG".
  */

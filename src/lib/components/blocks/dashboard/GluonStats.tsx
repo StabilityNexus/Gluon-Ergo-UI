@@ -9,16 +9,17 @@ import { useState } from "react";
 import { Card } from "@/lib/components/ui/card";
 import { Skeleton } from "@/lib/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/lib/components/ui/tooltip";
-import { convertFromDecimals, format, formatApprox } from "@/lib/utils/erg-converter";
+import { convertFromDecimals, formatApprox } from "@/lib/utils/erg-converter";
 import { formatUnits } from "@/lib/utils/amounts";
-import { Scale, Percent, Loader2, TrendingUp, TrendingDown, Activity, Landmark } from "lucide-react";
+import { Scale, Loader2, TrendingUp, TrendingDown, Activity, Landmark } from "lucide-react";
 import { cn } from "@/lib/utils/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import NeutronIcon from "@/lib/components/icons/NeutronIcon";
 import ProtonIcon from "@/lib/components/icons/ProtonIcon";
+import { ReactorHealth } from "@/lib/components/blockchain/reactor/ReactorHealth";
 import { VolumeChart } from "@/lib/components/blocks/dashboard/VolumeChart";
 import { useGluon } from "@/lib/hooks/useGluon";
-import { formatQPercent, formatDriftPercent } from "@/lib/functions/reactor/health";
+import { formatDriftPercent } from "@/lib/functions/reactor/health";
 import { sumVolumeBuckets, formatFractionPercent } from "@/lib/functions/reactor/dashboard";
 import { deriveReactorErrorMessage } from "@/lib/functions/reactor/availability";
 
@@ -54,7 +55,7 @@ export function GluonStats() {
     nanoPrice: bigint | undefined,
     icon: React.ReactNode,
     delay: number,
-    extraNote?: string
+    extraNote?: React.ReactNode
   ) => {
     const ergBN = nanoPrice !== undefined ? convertFromDecimals(nanoPrice, 9) : null;
     const exactErg = nanoPrice !== undefined ? formatUnits(nanoPrice, 9) : null;
@@ -106,11 +107,21 @@ export function GluonStats() {
     );
   };
 
+  const oracleAgeNote =
+    snapshot && typeof snapshot.oracleAge === "number" && Number.isFinite(snapshot.oracleAge) ? (
+      <div data-testid="stat-oracle-age">
+        Oracle price age: {snapshot.oracleAge} {snapshot.oracleAge === 1 ? "block" : "blocks"}
+      </div>
+    ) : undefined;
+
   const pegDriftPercent = snapshot ? formatDriftPercent(snapshot.pegFactor, snapshot.initialPegFactor) : "—";
   const targetPriceFormatted = snapshot ? formatUnits(snapshot.targetPrice, 9) : "—";
-  const targetNote = snapshot
-    ? `Target: ${targetPriceFormatted} ERG (peg ${pegDriftPercent}% of initial)`
-    : undefined;
+  const targetNote = snapshot ? (
+    <>
+      <div>Target: {targetPriceFormatted} ERG</div>
+      <div>{pegDriftPercent}% of initial</div>
+    </>
+  ) : undefined;
 
   const volumePlusNano = snapshot ? sumVolumeBuckets(snapshot.volumes.plus, volumeWindow) : 0n;
   const volumeMinusNano = snapshot ? sumVolumeBuckets(snapshot.volumes.minus, volumeWindow) : 0n;
@@ -151,7 +162,8 @@ export function GluonStats() {
               `${presentation.pegAsset} (from Oracle)`,
               snapshot?.pegUnitPrice,
               <Scale className="h-8 w-8" style={{ color: presentation.theme.primary }} />,
-              0.1
+              0.1,
+              oracleAgeNote
             )}
 
             {renderPriceCard(
@@ -174,61 +186,12 @@ export function GluonStats() {
 
           {/* Ratios */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.4 }} className="flex-1">
-            <Card className="border-border bg-card p-6">
-              <div className="mb-4 flex items-center gap-2">
-                <Percent className="h-5 w-5 text-primary" />
-                <span className="text-lg font-semibold">Ratios</span>
-              </div>
-              <div className="grid grid-cols-1 gap-6 text-center sm:grid-cols-4">
-                <div className="space-y-2">
-                  <div className="text-2xl font-bold text-foreground" data-testid="stat-fusion-ratio">
-                    {isLoading ? <Skeleton className="mx-auto h-8 w-16" /> : snapshot ? `${formatQPercent(snapshot.q)}%` : "—"}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {renderTooltip(
-                      "Fusion Ratio (q)",
-                      `Percentage of the reserve backing ${neutronName}. Healthy range is 50%–98%.`
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-2xl font-bold text-foreground" data-testid="stat-reserve-ratio">
-                    {isLoading ? <Skeleton className="mx-auto h-8 w-16" /> : snapshot ? `${Math.round(snapshot.reserveRatio)}%` : "—"}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {renderTooltip(
-                      "Reserve Ratio",
-                      `Total Reserve divided by the ${neutronName} supply valued at the target price (100 / q).`
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-2xl font-bold text-foreground" data-testid="stat-target-price">
-                    {isLoading ? <Skeleton className="mx-auto h-8 w-20" /> : snapshot ? `${format(convertFromDecimals(snapshot.targetPrice, 9))} ERG` : "—"}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {renderTooltip(
-                      `${neutronName} Target Price`,
-                      "Oracle price multiplied by the current peg factor."
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-2xl font-bold text-foreground" data-testid="stat-peg-drift">
-                    {isLoading ? <Skeleton className="mx-auto h-8 w-16" /> : snapshot ? `${pegDriftPercent}%` : "—"}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {renderTooltip(
-                      "Peg Factor vs Initial",
-                      "Current peg factor as a percentage of the initial peg factor at launch."
-                    )}
-                  </div>
-                </div>
-              </div>
-            </Card>
+            <ReactorHealth
+              snapshot={snapshot}
+              deployment={deployment}
+              status={status}
+              error={error}
+            />
           </motion.div>
 
           {/* Supplies and Volumes */}
