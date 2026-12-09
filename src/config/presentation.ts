@@ -84,3 +84,12 @@ export const PRESENTATION: Record<string, Presentation> = {
     },
   },
 };
+
+export function getPresentation(deploymentName: string): Presentation {
+  if (!Object.hasOwn(PRESENTATION, deploymentName)) {
+    throw new Error(
+      `Gluon UI configuration error: NEXT_PUBLIC_GLUON_DEPLOYMENT "${deploymentName}" has no PRESENTATION entry.`
+    );
+  }
+  return PRESENTATION[deploymentName];
+}

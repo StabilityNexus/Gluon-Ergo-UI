@@ -4,7 +4,7 @@
  * @module config
  */
 import { env } from "./env";
-import { PRESENTATION, type Presentation } from "./presentation";
+import { getPresentation, type Presentation } from "./presentation";
 
 export interface TokenConfig {
   protocolName: string;
@@ -55,33 +55,7 @@ export interface TokenConfig {
   };
 }
 
-const defaultPresentation: Presentation = PRESENTATION["gluon-gold-v3"] || {
-  protocolName: "GLUON GOLD",
-  pegAsset: "Gold",
-  pegUnit: "1g",
-  favicon: "/logo/gluon.png",
-  theme: {
-    primary: "#ffd007",
-    glow: "#ffd007",
-    stableToken: "#ffd007",
-    volatileToken: "#e3201f",
-    accentLight: "48 16.129% 93.9216%",
-    accentForegroundLight: "55 100% 40%",
-    accentDark: "30 5.2632% 14.902%",
-    accentForegroundDark: "48 100% 45.098%",
-    sidebarAccentLight: "48 100% 96.0784%",
-    sidebarAccentForegroundLight: "22.7273 82.5% 31.3725%",
-    sidebarAccentDark: "22.7273 82.5% 31.3725%",
-    sidebarAccentForegroundDark: "48 96.6387% 76.6667%",
-    chart3: "25.9649 90.4762% 37.0588%",
-    chart4: "22.7273 82.5% 31.3725%",
-    chart5: "21.7143 77.7778% 26.4706%",
-    buttonHoverForegroundLight: "48 88% 42%",
-    buttonHoverForegroundDark: "48 90% 58%",
-  },
-};
-
-const presentation: Presentation = PRESENTATION[env.deploymentName] || defaultPresentation;
+const presentation: Presentation = getPresentation(env.deploymentName);
 const neutronTicker = env.deployment.tokens.neutron.name;
 const protonTicker = env.deployment.tokens.proton.name;
 
