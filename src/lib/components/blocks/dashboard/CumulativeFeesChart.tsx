@@ -24,6 +24,7 @@ import { Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
+import { formatPartialHistoryNotice } from "@/lib/functions/reactor/historyReconstruction";
 import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
 
 type TimeRange = "30D" | "90D" | "ALL";
@@ -66,7 +67,7 @@ export function CumulativeFeesChart() {
           )}
           {incomplete && (
             <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
-              Partial history shown{incompleteReason ?? error ? ` (${incompleteReason ?? error})` : ""}
+              {formatPartialHistoryNotice(incompleteReason, error)}
             </p>
           )}
           {!incomplete && chartData.length > 0 && (stale || error) && (

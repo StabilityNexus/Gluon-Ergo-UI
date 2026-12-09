@@ -23,7 +23,7 @@ import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
 import { heightToTimestamp, type HeaderAnchor } from "@/lib/functions/reactor/explorerHistory";
-import type { GluonBoxSnapshot } from "@/lib/functions/reactor/historyReconstruction";
+import { formatPartialHistoryNotice, type GluonBoxSnapshot } from "@/lib/functions/reactor/historyReconstruction";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -146,7 +146,7 @@ export function ReserveRatioChart() {
           ) : null}
           {incomplete && (
             <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
-              Partial history shown{incompleteReason ?? error ? ` (${incompleteReason ?? error})` : ""}
+              {formatPartialHistoryNotice(incompleteReason, error)}
             </p>
           )}
           {!incomplete && chartData.length > 0 && (stale || error) && (

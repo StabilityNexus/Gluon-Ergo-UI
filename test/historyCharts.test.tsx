@@ -371,5 +371,46 @@ describe("B5 dashboard charts", () => {
         rendered.unmount();
       }
     });
+
+    it("never renders 'Partial history shown' with an empty reason when incomplete is true", async () => {
+      window.localStorage.setItem(
+        FEE_CACHE_KEY,
+        JSON.stringify({
+          fetchedAt: Date.now(),
+          incomplete: true,
+          incompleteReason: "",
+          transitions: [],
+          markers: [],
+          points: [SAMPLE_FEE_POINT],
+        })
+      );
+      window.localStorage.setItem(
+        TX_CACHE_KEY,
+        JSON.stringify({
+          fetchedAt: Date.now(),
+          totalCount: 1,
+          incomplete: true,
+          anchor: { height: 1_200_010, timestamp: 1_700_000_000_000 },
+          snapshots: [SAMPLE_SNAPSHOT],
+        })
+      );
+
+      for (const ChartComponent of [
+        GaucYieldChart,
+        GaucLeverageChart,
+        ReserveRatioChart,
+        CumulativeFeesChart,
+      ]) {
+        const rendered = render(
+          <GluonProvider client={makeTestClient()}>
+            <ChartComponent />
+          </GluonProvider>
+        );
+        await waitFor(() => {
+          expect(screen.getByText(/Partial history shown \(.+\)/)).toBeTruthy();
+        });
+        rendered.unmount();
+      }
+    });
   });
 });

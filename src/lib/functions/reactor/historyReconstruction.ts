@@ -316,6 +316,7 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
   continuous: ExplorerBox[];
   incomplete: boolean;
   reason?: "gap" | "missing-successor";
+  incompleteReason?: string;
 } {
   if (boxes.length === 0) return { continuous: [], incomplete: false };
 
@@ -325,13 +326,23 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
     const prev = sorted[i];
     const next = sorted[i + 1];
     if (prev.spentTransactionId && next.transactionId !== prev.spentTransactionId) {
-      return { continuous: sorted.slice(0, i + 1), incomplete: true, reason: "gap" };
+      return {
+        continuous: sorted.slice(0, i + 1),
+        incomplete: true,
+        reason: "gap",
+        incompleteReason: `continuity gap at box ${shortenBoxId(prev.boxId)}`,
+      };
     }
   }
 
   const last = sorted[sorted.length - 1];
   if (last.spentTransactionId) {
-    return { continuous: sorted, incomplete: true, reason: "missing-successor" };
+    return {
+      continuous: sorted,
+      incomplete: true,
+      reason: "missing-successor",
+      incompleteReason: `missing successor for box ${shortenBoxId(last.boxId)}`,
+    };
   }
 
   return { continuous: sorted, incomplete: false };
@@ -366,15 +377,55 @@ export function formatDecodeError(boxId: string, error: string): string {
   return `${prefix}${shortMsg}`;
 }
 
+export function combineIncompleteReasons(
+  ...reasons: Array<string | undefined | null>
+): string | undefined {
+  const unique: string[] = [];
+  for (const r of reasons) {
+    const trimmed = r?.trim();
+    if (trimmed && !unique.includes(trimmed)) {
+      unique.push(trimmed);
+    }
+  }
+  return unique.length > 0 ? unique.join("; ") : undefined;
+}
+
+/**
+ * Formats the chart partial-history notice, guaranteeing a non-empty parenthesized reason.
+ */
+export function formatPartialHistoryNotice(
+  incompleteReason?: string | null,
+  error?: string | null
+): string {
+  const detail = incompleteReason?.trim() || error?.trim() || "incomplete Explorer history";
+  return `Partial history shown (${detail})`;
+}
+
+function buildIncompleteReason(
+  continuityReason: string | undefined,
+  decodeError: string | undefined,
+  droppedCount: number,
+  isIncomplete: boolean
+): string | undefined {
+  if (!isIncomplete) return undefined;
+  const parts: string[] = [];
+  if (continuityReason) parts.push(continuityReason);
+  if (decodeError) parts.push(decodeError);
+  if (droppedCount > 0) {
+    parts.push(`${droppedCount} ${droppedCount === 1 ? "box" : "boxes"} dropped`);
+  }
+  return parts.length > 0 ? parts.join("; ") : "incomplete Explorer history";
+}
+
 export function buildHistoricalSnapshots(
   reactorBoxes: readonly ExplorerBox[],
   oraclePoints: readonly OraclePoint[],
   deployment: GluonDeployment,
   latestHeight: number,
   latestTimestampMs: number
-): { snapshots: GluonBoxSnapshot[]; incomplete: boolean; decodeError?: string } {
+): { snapshots: GluonBoxSnapshot[]; incomplete: boolean; decodeError?: string; incompleteReason?: string } {
   const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
-  const { continuous, incomplete } = orderAndCheckContinuity(filtered);
+  const { continuous, incomplete, incompleteReason: continuityReason } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   const snapshots: GluonBoxSnapshot[] = [];
@@ -421,7 +472,11 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  return { snapshots, incomplete: incomplete || hasUndecodable, decodeError };
+  const isIncomplete = incomplete || hasUndecodable;
+  const droppedCount = isIncomplete ? Math.max(0, filtered.length - snapshots.length) : 0;
+  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, isIncomplete);
+
+  return { snapshots, incomplete: isIncomplete, decodeError, incompleteReason };
 }
 
 /**
@@ -627,9 +682,10 @@ export function reconstructHistoryAndFees(
   markers: ProtocolEventMarker[];
   incomplete: boolean;
   decodeError?: string;
+  incompleteReason?: string;
 } {
   const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
-  const { continuous, incomplete } = orderAndCheckContinuity(filtered);
+  const { continuous, incomplete, incompleteReason: continuityReason } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const decodedBoxes: DecodedReactorBox[] = [];
   let hasUndecodable = false;
@@ -704,5 +760,9 @@ export function reconstructHistoryAndFees(
     });
   }
 
-  return { transitions, points, markers, incomplete: incomplete || hasUndecodable, decodeError };
+  const isIncomplete = incomplete || hasUndecodable;
+  const droppedCount = isIncomplete ? Math.max(0, filtered.length - decodedBoxes.length) : 0;
+  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, isIncomplete);
+
+  return { transitions, points, markers, incomplete: isIncomplete, decodeError, incompleteReason };
 }

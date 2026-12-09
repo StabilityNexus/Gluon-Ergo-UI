@@ -29,6 +29,7 @@ import {
   decodeExplorerReactorBoxResult,
   findNearestOraclePrice,
   formatDecodeError,
+  formatPartialHistoryNotice,
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
   reconstructTransitionFee,
@@ -415,6 +416,8 @@ describe("B5 historyReconstruction", () => {
       1_700_000_000_000
     );
     expect(res.incomplete).toBe(true);
+    expect(res.incompleteReason).toContain("continuity gap at box box-1");
+    expect(res.incompleteReason).toContain("1 box dropped");
     expect(res.transitions).toHaveLength(1);
     expect(res.transitions[0].txId).toBe("tx-1");
 
@@ -426,6 +429,8 @@ describe("B5 historyReconstruction", () => {
       1_700_000_000_000
     );
     expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("continuity gap at box box-1");
+    expect(snapRes.incompleteReason).toContain("1 box dropped");
     expect(snapRes.snapshots).toHaveLength(2);
   });
 
@@ -680,6 +685,7 @@ describe("B5 historyReconstruction", () => {
       { maxTries: 2, baseDelayMs: 0 }
     );
     expect(inputs.incomplete).toBe(true);
+    expect(inputs.incompleteReason).toContain("oracle prices incomplete");
     expect(inputs.oraclePoints).toHaveLength(100);
     expect(inputs.partialError).toContain("502");
   });
@@ -983,5 +989,28 @@ describe("B5 historyReconstruction", () => {
     } finally {
       console.warn = origWarn;
     }
+  });
+
+  it("sets a non-empty incompleteReason on missing-successor and formatPartialHistoryNotice never omits a reason", () => {
+    const s0 = makeInitialState();
+    const boxId = "aabbccdd11223344556677889900aabbccdd11223344556677889900aabbccdd";
+    const lastSpent = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", boxId, 100, "tx-missing-next");
+
+    const continuity = orderAndCheckContinuity([lastSpent]);
+    expect(continuity.incomplete).toBe(true);
+    expect(continuity.reason).toBe("missing-successor");
+    expect(continuity.incompleteReason).toContain("missing successor");
+    expect(continuity.incompleteReason).toContain("aabbccdd…bbccdd");
+
+    const snapRes = buildHistoricalSnapshots([lastSpent], oraclePoints, syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("missing successor");
+
+    const feeRes = reconstructHistoryAndFees([lastSpent], oraclePoints, syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+    expect(feeRes.incomplete).toBe(true);
+    expect(feeRes.incompleteReason).toContain("missing successor");
+
+    expect(formatPartialHistoryNotice(null, null)).toMatch(/^Partial history shown \(.+\)$/);
+    expect(formatPartialHistoryNotice("   ", "")).toMatch(/^Partial history shown \(.+\)$/);
   });
 });

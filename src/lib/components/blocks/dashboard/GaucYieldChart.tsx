@@ -23,6 +23,7 @@ import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
 import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
+import { combineIncompleteReasons, formatPartialHistoryNotice } from "@/lib/functions/reactor/historyReconstruction";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -63,7 +64,7 @@ export function GaucYieldChart() {
   const loading = feesLoading || historyLoading;
   const error = feesError ?? historyError;
   const incomplete = feesIncomplete || historyIncomplete;
-  const incompleteReason = feesIncompleteReason ?? historyIncompleteReason;
+  const incompleteReason = combineIncompleteReasons(feesIncompleteReason, historyIncompleteReason) ?? null;
   const stale = feesStale || historyStale;
 
   const protonName = deployment.tokens.proton.name;
@@ -110,7 +111,7 @@ export function GaucYieldChart() {
             </p>
             {incomplete && (
               <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
-                Partial history shown{incompleteReason ?? error ? ` (${incompleteReason ?? error})` : ""}
+                {formatPartialHistoryNotice(incompleteReason, error)}
               </p>
             )}
             {!incomplete && chartData.length > 0 && (stale || error) && (

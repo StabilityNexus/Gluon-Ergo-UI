@@ -333,6 +333,7 @@ export interface DeploymentHistoryInputs {
   boxCount: number;
   lastGlobalIndex: number;
   incomplete: boolean;
+  incompleteReason?: string;
   partialError?: string;
 }
 
@@ -448,6 +449,19 @@ async function runFetchDeploymentHistoryInputs(
     timestamp: header.timestamp,
   };
 
+  const fetchIncomplete = activeBoxFetch.incomplete || !oracleFetch.complete;
+  const incompleteReasons: string[] = [];
+  if (activeBoxFetch.incomplete) {
+    incompleteReasons.push(
+      activeBoxFetch.error ? `Explorer pages failed (${activeBoxFetch.error})` : "Explorer pages failed"
+    );
+  }
+  if (!oracleFetch.complete) {
+    incompleteReasons.push(
+      oracleFetch.error ? `oracle prices incomplete (${oracleFetch.error})` : "oracle prices incomplete"
+    );
+  }
+
   return {
     reactorBoxes,
     oraclePoints,
@@ -456,7 +470,8 @@ async function runFetchDeploymentHistoryInputs(
     latestTimestamp: anchor.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
-    incomplete: activeBoxFetch.incomplete || !oracleFetch.complete,
+    incomplete: fetchIncomplete,
+    incompleteReason: fetchIncomplete ? incompleteReasons.join("; ") : undefined,
     partialError: activeBoxFetch.error ?? oracleFetch.error,
   };
 }

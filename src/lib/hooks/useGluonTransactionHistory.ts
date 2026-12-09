@@ -14,6 +14,7 @@ import {
 } from "@/lib/functions/reactor/explorerHistory";
 import {
   buildHistoricalSnapshots,
+  combineIncompleteReasons,
   type ExplorerBox,
   type GluonBoxSnapshot,
   type OraclePoint,
@@ -94,11 +95,14 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
       if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
         if (!cancelled) {
+          const cachedIncomplete = Boolean(cached.incomplete);
           setSnapshots(cached.snapshots);
           setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
           setTotalCount(cached.totalCount);
-          setIncomplete(Boolean(cached.incomplete));
-          setIncompleteReason(cached.incompleteReason ?? null);
+          setIncomplete(cachedIncomplete);
+          setIncompleteReason(
+            cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+          );
           setStale(false);
           setLoading(false);
         }
@@ -106,11 +110,14 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       }
 
       if (cached && !cancelled) {
+        const cachedIncomplete = Boolean(cached.incomplete);
         setSnapshots(cached.snapshots);
         setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
         setTotalCount(cached.totalCount);
-        setIncomplete(Boolean(cached.incomplete));
-        setIncompleteReason(cached.incompleteReason ?? null);
+        setIncomplete(cachedIncomplete);
+        setIncompleteReason(
+          cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+        );
       }
 
       try {
@@ -133,6 +140,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           boxCount,
           lastGlobalIndex,
           incomplete: fetchIncomplete,
+          incompleteReason: fetchIncompleteReason,
           partialError,
         } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
@@ -144,13 +152,17 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           anchor.timestamp
         );
         const isIncomplete = built.incomplete || fetchIncomplete;
+        const nextIncompleteReason = isIncomplete
+          ? (combineIncompleteReasons(built.incompleteReason ?? built.decodeError, fetchIncompleteReason) ??
+            "incomplete Explorer history")
+          : null;
 
         if (!cancelled) {
           setSnapshots(built.snapshots);
           setAnchor(anchor);
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
-          setIncompleteReason(built.decodeError ?? null);
+          setIncompleteReason(nextIncompleteReason);
           setError(partialError ?? null);
           setStale(Boolean(partialError && (built.snapshots.length > 0 || (cached?.snapshots.length ?? 0) > 0)));
           setLoading(false);
@@ -168,7 +180,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
             anchor,
             totalCount: built.snapshots.length,
             incomplete: isIncomplete,
-            incompleteReason: built.decodeError ?? null,
+            incompleteReason: nextIncompleteReason,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
