@@ -53,16 +53,16 @@
 
 Gluon is an autonomous crypto-backed stablecoin protocol on Ergo.
 
-This repository holds the static Next.js web interface for v3 Gluon reactors, powered by `@stability-nexus/gluon-ergo-sdk` and the Nautilus browser wallet. It runs entirely in the browser—reading chain state directly from a CORS-enabled Ergo node and historical data from Ergo Explorer—with no backend server, API routes, or secret keys.
+This repository holds the static Next.js web interface for v3 Gluon reactors, powered by `@stability-nexus/gluon-ergo-sdk` (`>= 2.1.1`) and the Nautilus browser wallet. It runs entirely in the browser—reading chain state directly from a CORS-enabled Ergo node and historical data from Ergo Explorer—with no backend server, API routes, or secret keys.
 
 ## Deployments & Fork Model
 
 One build serves **one** v3 deployment chosen at build time via `NEXT_PUBLIC_GLUON_DEPLOYMENT`:
 
-| Deployment | SDK ID | Repository (fork of upstream) | Live Site |
-|---|---|---|---|
-| **Gluon Gold** | `gluon-gold-v3` | `StabilityNexus/Gluon-Ergo-UI-Gold` | https://gold.ergo.gluon.stability.nexus/ |
-| **Gluon Dollar** | `gluon-dollar-v3` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | https://dollar.ergo.gluon.stability.nexus/ |
+| Deployment | SDK ID | Tokens (Neutron / Proton) | Repository (fork of upstream) | Live Site |
+|---|---|---|---|---|
+| **Gluon Gold** | `gluon-gold-v3` | `GOLD3` / `GRS` | `StabilityNexus/Gluon-Ergo-UI-Gold` | https://gold.ergo.gluon.stability.nexus/ |
+| **Gluon Dollar** | `gluon-dollar-v3` | `USDG` / `USDRS` | `StabilityNexus/Gluon-Ergo-UI-Dollar` | https://dollar.ergo.gluon.stability.nexus/ |
 
 - **Upstream (`StabilityNexus/Gluon-Ergo-UI`)** holds all shared application code on `main`. It contains `.env.example` and no `.env.production`, and does not publish a site.
 - **Deployment forks** track upstream `main` and add only a committed `.env.production` file (plus GitHub Pages settings). Each push to a fork's `main` builds the static export (`out/`) and deploys it to GitHub Pages. See [docs/github-pages.md](docs/github-pages.md) for the full hosting and operations guide.
