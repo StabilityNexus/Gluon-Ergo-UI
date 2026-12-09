@@ -9,9 +9,10 @@ import { describe, it, expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { DEPLOYMENTS, getDeployment, math } from "@stability-nexus/gluon-ergo-sdk";
-import { parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
+import { fetchDeploymentHistoryInputs, parseExplorerJson } from "@/lib/functions/reactor/explorerHistory";
 import {
   buildHistoricalSnapshots,
+  decodeExplorerOraclePoint,
   decodeExplorerReactorBoxResult,
   selectReactorBoxes,
   sortExplorerBoxes,
@@ -83,16 +84,74 @@ describe.skipIf(!hasGold)("real Explorer fixture: gluon-gold-v3", () => {
     const selected = selectReactorBoxes(sortExplorerBoxes([mintBox, genesisBox]), deployment);
     expect(selected.map((b) => b.boxId)).toEqual([genesisBox.boxId]);
 
+    const genesisOraclePage = parseExplorerJson<{ items: ExplorerBox[] }>(
+      loadRawFixture("gluon-gold-v3", "oracle-boxes-genesis-page.json")
+    );
+    const oraclePoints = genesisOraclePage.items
+      .map(decodeExplorerOraclePoint)
+      .filter((p): p is NonNullable<typeof p> => p !== null);
+
     const built = buildHistoricalSnapshots(
       [mintBox, genesisBox],
-      [],
+      oraclePoints,
       deployment,
       genesisBox.creationHeight,
       1_700_000_000_000
     );
     expect(built.incomplete).toBe(false);
     expect(built.decodeError).toBeUndefined();
+    expect(built.incompleteReason).toBeUndefined();
     expect(built.snapshots).toHaveLength(1);
+    expect(built.snapshots[0].reserveRatioPct).not.toBeNull();
+  });
+
+  it("runs full Explorer history pipeline from unedited recorded Gold fixtures with genesis point and no incomplete flag", async () => {
+    const deployment = getDeployment("gluon-gold-v3");
+    const reactorListRaw = loadRawFixture("gluon-gold-v3", "reactor-boxes-by-token-id.json");
+    const oraclePage0Raw = loadRawFixture("gluon-gold-v3", "oracle-boxes-page-0.json");
+    const oracleTailLatestRaw = loadRawFixture("gluon-gold-v3", "oracle-boxes-tail-latest.json");
+    const oracleGenesisPageRaw = loadRawFixture("gluon-gold-v3", "oracle-boxes-genesis-page.json");
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith(`/boxes/byTokenId/${deployment.tokens.nft.id}`)) {
+        return new Response(reactorListRaw, { status: 200 });
+      }
+      if (url.pathname.endsWith(`/boxes/byTokenId/${deployment.oraclePoolNft}`)) {
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        if (offset === 0) return new Response(oraclePage0Raw, { status: 200 });
+        if (offset === 26595) return new Response(oracleTailLatestRaw, { status: 200 });
+        return new Response(oracleGenesisPageRaw, { status: 200 });
+      }
+      if (url.pathname.endsWith("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_934_407, timestamp: 1_796_809_101_164 }] }), {
+          status: 200,
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const inputs = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      deployment,
+      mockFetch
+    );
+    expect(inputs.incomplete).toBe(false);
+    expect(inputs.incompleteReason).toBeUndefined();
+
+    const built = buildHistoricalSnapshots(
+      inputs.reactorBoxes,
+      inputs.oraclePoints,
+      deployment,
+      inputs.latestHeight,
+      inputs.latestTimestamp
+    );
+    expect(built.incomplete).toBe(false);
+    expect(built.incompleteReason).toBeUndefined();
+    expect(built.snapshots.length).toBeGreaterThanOrEqual(1);
+    expect(built.snapshots[0].height).toBe(1_928_965);
+    expect(built.snapshots[0].reserveRatioPct).toBeCloseTo(166.67, 1);
+    expect(built.snapshots[0].protonLeverage).not.toBeNull();
   });
 });
 
@@ -145,15 +204,71 @@ describe.skipIf(!hasDollar)("real Explorer fixture: gluon-dollar-v3", () => {
     const selected = selectReactorBoxes(sortExplorerBoxes([genesisBox, mintBox]), deployment);
     expect(selected.map((b) => b.boxId)).toEqual([genesisBox.boxId]);
 
+    const genesisOraclePage = parseExplorerJson<{ items: ExplorerBox[] }>(
+      loadRawFixture("gluon-dollar-v3", "oracle-boxes-genesis-page.json")
+    );
+    const oraclePoints = genesisOraclePage.items
+      .map(decodeExplorerOraclePoint)
+      .filter((p): p is NonNullable<typeof p> => p !== null);
+
     const built = buildHistoricalSnapshots(
       [genesisBox, mintBox],
-      [],
+      oraclePoints,
       deployment,
       genesisBox.creationHeight,
       1_700_000_000_000
     );
     expect(built.incomplete).toBe(false);
     expect(built.decodeError).toBeUndefined();
+    expect(built.incompleteReason).toBeUndefined();
     expect(built.snapshots).toHaveLength(1);
+    expect(built.snapshots[0].reserveRatioPct).not.toBeNull();
+  });
+
+  it("runs full Explorer history pipeline from unedited recorded Dollar fixtures with genesis point and no incomplete flag", async () => {
+    const deployment = getDeployment("gluon-dollar-v3");
+    const reactorListRaw = loadRawFixture("gluon-dollar-v3", "reactor-boxes-by-token-id.json");
+    const oraclePage0Raw = loadRawFixture("gluon-dollar-v3", "oracle-boxes-page-0.json");
+    const oracleGenesisPageRaw = loadRawFixture("gluon-dollar-v3", "oracle-boxes-genesis-page.json");
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith(`/boxes/byTokenId/${deployment.tokens.nft.id}`)) {
+        return new Response(reactorListRaw, { status: 200 });
+      }
+      if (url.pathname.endsWith(`/boxes/byTokenId/${deployment.oraclePoolNft}`)) {
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        if (offset === 0) return new Response(oraclePage0Raw, { status: 200 });
+        return new Response(oracleGenesisPageRaw, { status: 200 });
+      }
+      if (url.pathname.endsWith("/blocks/headers")) {
+        return new Response(JSON.stringify({ items: [{ height: 1_934_407, timestamp: 1_796_809_101_164 }] }), {
+          status: 200,
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const inputs = await fetchDeploymentHistoryInputs(
+      "https://api.ergoplatform.com/api/v1",
+      deployment,
+      mockFetch
+    );
+    expect(inputs.incomplete).toBe(false);
+    expect(inputs.incompleteReason).toBeUndefined();
+
+    const built = buildHistoricalSnapshots(
+      inputs.reactorBoxes,
+      inputs.oraclePoints,
+      deployment,
+      inputs.latestHeight,
+      inputs.latestTimestamp
+    );
+    expect(built.incomplete).toBe(false);
+    expect(built.incompleteReason).toBeUndefined();
+    expect(built.snapshots.length).toBeGreaterThanOrEqual(1);
+    expect(built.snapshots[0].height).toBe(1_923_661);
+    expect(built.snapshots[0].reserveRatioPct).toBeCloseTo(166.67, 1);
+    expect(built.snapshots[0].protonLeverage).not.toBeNull();
   });
 });

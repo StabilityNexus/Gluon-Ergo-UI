@@ -1013,4 +1013,56 @@ describe("B5 historyReconstruction", () => {
     expect(formatPartialHistoryNotice(null, null)).toMatch(/^Partial history shown \(.+\)$/);
     expect(formatPartialHistoryNotice("   ", "")).toMatch(/^Partial history shown \(.+\)$/);
   });
+
+  it("jumps to the tail and pages backwards in fetchOraclePointsSince when Explorer ignores sortDirection=desc", async () => {
+    const requestedOffsets: Array<{ offset: number; limit: number }> = [];
+    const total = 250;
+    const makeOracleItem = (idx: number): ExplorerBox => ({
+      boxId: `oracle-${idx}`,
+      transactionId: `otx-${idx}`,
+      creationHeight: 1_000_000 + idx * 10,
+      settlementHeight: 1_000_000 + idx * 10,
+      value: "1000000",
+      assets: [{ tokenId: syntheticGoldDeployment.oraclePoolNft, amount: "1" }],
+      additionalRegisters: {
+        R4: { serializedValue: "058084af5f", sigmaType: "Long" },
+      },
+    });
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const u = new URL(String(input));
+      const offset = Number(u.searchParams.get("offset") ?? "0");
+      const limit = Number(u.searchParams.get("limit") ?? "100");
+      requestedOffsets.push({ offset, limit });
+      const items = Array.from({ length: Math.min(limit, Math.max(0, total - offset)) }, (_, i) =>
+        makeOracleItem(offset + i)
+      );
+      return new Response(JSON.stringify({ items, total }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    // Height at idx=140 is 1_001_400 -> minHeight=1_001_350 spans tail pages [150..250) and [100..150)
+    const res = await fetchOraclePointsSince(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment.oraclePoolNft,
+      1_001_350,
+      mockFetch
+    );
+
+    expect(res.complete).toBe(true);
+    expect(res.points.length).toBeGreaterThanOrEqual(115);
+    expect(res.points[0].height).toBe(1_001_350);
+    expect(res.points[res.points.length - 1].height).toBe(1_002_490);
+    expect(requestedOffsets[0]).toEqual({ offset: 0, limit: 100 });
+    expect(requestedOffsets.some((r) => r.offset === 150 && r.limit === 100)).toBe(true);
+  });
+
+  it("flags incomplete=true with oracle prices missing reason when no oracle point covers a reactor box", () => {
+    const s0 = makeInitialState();
+    const box = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 10, null);
+    const snapRes = buildHistoricalSnapshots([box], [], syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("oracle prices missing for 1 box");
+    expect(snapRes.snapshots[0].reserveRatioPct).toBeNull();
+  });
 });

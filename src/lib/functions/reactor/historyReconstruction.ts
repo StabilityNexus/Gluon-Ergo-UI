@@ -405,6 +405,7 @@ function buildIncompleteReason(
   continuityReason: string | undefined,
   decodeError: string | undefined,
   droppedCount: number,
+  missingOracleCount: number,
   isIncomplete: boolean
 ): string | undefined {
   if (!isIncomplete) return undefined;
@@ -413,6 +414,9 @@ function buildIncompleteReason(
   if (decodeError) parts.push(decodeError);
   if (droppedCount > 0) {
     parts.push(`${droppedCount} ${droppedCount === 1 ? "box" : "boxes"} dropped`);
+  }
+  if (missingOracleCount > 0) {
+    parts.push(`oracle prices missing for ${missingOracleCount} ${missingOracleCount === 1 ? "box" : "boxes"}`);
   }
   return parts.length > 0 ? parts.join("; ") : "incomplete Explorer history";
 }
@@ -431,6 +435,7 @@ export function buildHistoricalSnapshots(
   const snapshots: GluonBoxSnapshot[] = [];
   let hasUndecodable = false;
   let decodeError: string | undefined;
+  let missingOracleCount = 0;
 
   for (const rawBox of continuous) {
     const res = decodeExplorerReactorBoxResult(rawBox, deployment);
@@ -452,6 +457,8 @@ export function buildHistoricalSnapshots(
       }
       const lev = math.protonLeverage(snap.q);
       protonLeverage = lev !== undefined && Number.isFinite(lev) ? lev : null;
+    } else {
+      missingOracleCount++;
     }
 
     snapshots.push({
@@ -472,9 +479,15 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  const isIncomplete = incomplete || hasUndecodable;
-  const droppedCount = isIncomplete ? Math.max(0, filtered.length - snapshots.length) : 0;
-  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, isIncomplete);
+  const isIncomplete = incomplete || hasUndecodable || missingOracleCount > 0;
+  const droppedCount = incomplete || hasUndecodable ? Math.max(0, filtered.length - snapshots.length) : 0;
+  const incompleteReason = buildIncompleteReason(
+    continuityReason,
+    decodeError,
+    droppedCount,
+    missingOracleCount,
+    isIncomplete
+  );
 
   return { snapshots, incomplete: isIncomplete, decodeError, incompleteReason };
 }
@@ -762,7 +775,7 @@ export function reconstructHistoryAndFees(
 
   const isIncomplete = incomplete || hasUndecodable;
   const droppedCount = isIncomplete ? Math.max(0, filtered.length - decodedBoxes.length) : 0;
-  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, isIncomplete);
+  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, 0, isIncomplete);
 
   return { transitions, points, markers, incomplete: isIncomplete, decodeError, incompleteReason };
 }
