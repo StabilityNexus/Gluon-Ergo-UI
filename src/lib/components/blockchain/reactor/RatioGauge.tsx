@@ -23,7 +23,6 @@ export interface RatioGaugeProps {
   maxLabel: string;
   healthy: boolean;
   valid?: boolean;
-  /** Semantic color override for healthy fills/bands (defaults to emerald/amber). */
   testId?: string;
 }
 
@@ -58,6 +57,9 @@ export function RatioGauge({
         <span className="text-muted-foreground">{label}</span>
         <span className="font-semibold text-foreground">{valueText}</span>
       </div>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {`${label}: ${ariaValueText}`}
+      </span>
 
       <div
         role="meter"

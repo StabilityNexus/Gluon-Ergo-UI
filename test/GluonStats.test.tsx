@@ -163,10 +163,13 @@ describe("GluonStats Component Tests", () => {
     expect(screen.getByText("100.0% of initial")).toBeDefined();
 
     // Ratios panel has exactly two gauges and NO removed duplicate stat tiles
-    const ratiosPanel = screen.getByTestId("ratios-panel");
-    expect(ratiosPanel.querySelectorAll('[role="meter"]')).toHaveLength(2);
-    expect(screen.getByTestId("gauge-reserve-ratio").textContent).toContain("143%");
-    expect(screen.getByTestId("gauge-fusion-ratio").textContent).toContain("70.0 %");
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
+    const reserveMeter = screen.getByRole("meter", { name: /reserve ratio/i });
+    const fusionMeter = screen.getByRole("meter", { name: /fusion ratio/i });
+    expect(reserveMeter.getAttribute("aria-valuetext")).toBe("143%");
+    expect(fusionMeter.getAttribute("aria-valuetext")).toBe("70.0% (Healthy)");
+    expect(screen.getByText("143%")).toBeDefined();
+    expect(screen.getByText("70.0 %")).toBeDefined();
     expect(screen.queryByText("Fusion Ratio (q)")).toBeNull();
     expect(screen.queryByText("Peg Factor vs Initial")).toBeNull();
     expect(screen.queryByText("GAU Target Price")).toBeNull();
@@ -349,8 +352,14 @@ describe("GluonStats Component Tests", () => {
       snapshot: realSnapshot,
     });
 
-    expect(screen.getByTestId("gauge-fusion-ratio").textContent).toContain("70.0 %");
-    expect(screen.getByTestId("gauge-reserve-ratio").textContent).toContain("143%");
+    expect(
+      screen.getByRole("meter", { name: /fusion ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("70.0% (Healthy)");
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("143%");
+    expect(screen.getByText("70.0 %")).toBeDefined();
+    expect(screen.getByText("143%")).toBeDefined();
   });
 
   it("renders Dollar stats with GUSD/GUSDC tickers, 1 USD label, and handles >300% or missing reserveRatio", () => {
@@ -375,7 +384,10 @@ describe("GluonStats Component Tests", () => {
     expect(screen.getByText("GUSDC")).toBeDefined();
     expect(screen.getByText("GUSD Supply")).toBeDefined();
     expect(screen.getByText("GUSDC Supply")).toBeDefined();
-    expect(screen.getByTestId("gauge-reserve-ratio").textContent).toContain(">300%");
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe(">300%");
+    expect(screen.getByText(">300%")).toBeDefined();
 
     const client = new FakeGluonClient("healthy");
     rerender(
@@ -392,7 +404,10 @@ describe("GluonStats Component Tests", () => {
         <GluonStats />
       </GluonContext.Provider>
     );
-    expect(screen.getByTestId("gauge-reserve-ratio").textContent).toContain("—");
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("—");
+    expect(screen.getByText("—")).toBeDefined();
   });
 });
 

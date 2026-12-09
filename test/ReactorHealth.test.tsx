@@ -78,6 +78,38 @@ describe("ReactorHealth Component Tests", () => {
 
     const text = container.textContent ?? "";
     expect(text).not.toContain("USD");
+
+    const liveRegions = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegions).toHaveLength(2);
+    expect(liveRegions[0]?.textContent).toBe("Reserve ratio: 155%");
+    expect(liveRegions[1]?.textContent).toBe("Fusion ratio q: 70.0% (Healthy)");
+  });
+
+  it("politely announces updated readings without including scale legends", () => {
+    const initialSnapshot = {
+      ...createFakeSnapshot("healthy"),
+      reserveRatio: 155,
+    };
+    const updatedSnapshot = {
+      ...createFakeSnapshot("healthy"),
+      reserveRatio: 201,
+    };
+
+    const { container, rerender } = render(
+      <ReactorHealth snapshot={initialSnapshot} deployment={syntheticGoldDeployment} />
+    );
+
+    const liveRegionsBefore = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegionsBefore[0]?.textContent).toBe("Reserve ratio: 155%");
+    expect(liveRegionsBefore[0]?.textContent).not.toContain("300%");
+
+    rerender(
+      <ReactorHealth snapshot={updatedSnapshot} deployment={syntheticGoldDeployment} />
+    );
+
+    const liveRegionsAfter = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegionsAfter[0]?.textContent).toBe("Reserve ratio: 201%");
+    expect(liveRegionsAfter[0]?.textContent).not.toContain("300%");
   });
 
   it("renders directional below/above healthy range wording and handles clamped or missing reserveRatio", () => {
