@@ -22,6 +22,11 @@ export interface WalletConnectorProps {
   respondToOpenRequests?: boolean;
 }
 
+/** Display name for a wallet's connector id ("nautilus" -> "Nautilus"); the id itself is used unchanged for connecting. */
+function walletDisplayName(connectName: string): string {
+  return connectName.charAt(0).toUpperCase() + connectName.slice(1);
+}
+
 export function WalletConnector({ respondToOpenRequests = false }: WalletConnectorProps = {}) {
   const { walletList, isConnected, isInitialized, isRestoringConnection, connect, disconnect, getChangeAddress, getBalance, ergoWallet } = useErgo();
   const [isOpen, setIsOpen] = useState(false);
@@ -214,8 +219,8 @@ export function WalletConnector({ respondToOpenRequests = false }: WalletConnect
                         </>
                       ) : (
                         <>
-                          <img src={wallet.icon} alt={wallet.connectName} className="h-6 w-6" />
-                          {wallet.connectName}
+                          <img src={wallet.icon} alt={walletDisplayName(wallet.connectName)} className="h-6 w-6" />
+                          {walletDisplayName(wallet.connectName)}
                         </>
                       )}
                     </Button>

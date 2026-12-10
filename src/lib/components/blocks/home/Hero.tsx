@@ -22,7 +22,7 @@ export default function Hero() {
 
             <motion.div className="mx-auto mt-5 max-w-3xl" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.6 }}>
               <p className="text-xl text-muted-foreground">
-                Trade and transact with digital {formatPegAsset()}-pegged tokens. <br />
+                Transact with digital {formatPegAsset()}-pegged tokens. <br />
                 Secured by the Ergo blockchain and its decentralized {formatPegAsset()} price oracle.
               </p>
             </motion.div>
@@ -31,11 +31,6 @@ export default function Hero() {
               <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
                 <Button size={"lg"} onClick={() => router.push("/swap")}>
                   Start Trading
-                </Button>
-              </motion.div>
-              <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                <Button size={"lg"} variant={"outline"} onClick={() => router.push("https://docs.stability.nexus/gluon-protocols/gluon-overview")}>
-                  Read Docs
                 </Button>
               </motion.div>
             </motion.div>
