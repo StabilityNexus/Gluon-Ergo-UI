@@ -1,12 +1,14 @@
 /**
  * @file index.tsx
- * @description Reactor dashboard page displaying GluonStats, ProtonAPYBadge, historical charts,
- * and GluonExplainer driven by GluonProvider.
+ * @description Reactor dashboard page displaying AdjustPegPanel (while the reactor is unhealthy),
+ * GluonStats, ProtonAPYBadge, historical charts, and GluonExplainer driven by GluonProvider.
  * @module pages/reactor
  */
 "use client";
 
 import PageLayout from "../layout";
+import { AdjustPegPanel } from "@/lib/components/blockchain/reactor/AdjustPegPanel";
+import { useNetworkGuard } from "@/lib/hooks/useNetworkGuard";
 import { GluonStats } from "@/lib/components/blocks/dashboard/GluonStats";
 import { ProtonAPYBadge } from "@/lib/components/blocks/dashboard/ProtonAPYBadge";
 import { GluonExplainer } from "@/lib/components/blocks/dashboard/GluonExplainer";
@@ -19,6 +21,8 @@ import { tokenConfig } from "@/config/tokenConfig";
 import { motion } from "framer-motion";
 
 export default function ReactorDashboard() {
+  const { blocked: networkBlocked } = useNetworkGuard();
+
   return (
     <>
       <SEO
@@ -34,6 +38,7 @@ export default function ReactorDashboard() {
           className="space-y-6"
         >
           <div className="flex flex-col gap-4">
+            <AdjustPegPanel networkBlocked={networkBlocked} />
             <GluonStats />
             <ProtonAPYBadge />
           </div>

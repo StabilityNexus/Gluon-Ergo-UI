@@ -185,6 +185,36 @@ describe("AdjustPegPanel Component Tests", () => {
     expect(container.innerHTML).not.toContain("Adjust peg");
   });
 
+  it("(1b) healthy client with force: the panel shows the forced note and an enabled 'Adjust peg (forced)' button", async () => {
+    const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
+    setupFakeWallet(client);
+    await renderAdjustPegPanel(client, { force: true });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("connect-button"));
+    });
+
+    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByTestId("adjust-peg-forced-note").textContent).toContain("forceAdjustPeg");
+    expect(screen.queryByText(/outside its healthy range/)).toBeNull();
+    const button = screen.getByRole("button", { name: "Adjust peg (forced)" });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("(1c) unhealthy client with force: the panel keeps its normal copy and step label", async () => {
+    const client = new ScriptedAdjustPegClient({ stepsToHealthy: 2, direction: "down" });
+    setupFakeWallet(client);
+    await renderAdjustPegPanel(client, { force: true });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("connect-button"));
+    });
+
+    expect(screen.queryByTestId("adjust-peg-forced-note")).toBeNull();
+    expect(screen.getByText("The peg factor will be lowered.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Adjust peg (step 1 of 2)" })).toBeDefined();
+  });
+
   it("(2) unhealthy 'down' with 2 steps: shows 'lowered', '2 steps needed', cost line, button 'Adjust peg (step 1 of 2)'; 'up': shows 'raised'", async () => {
     const clientDown = new ScriptedAdjustPegClient({ stepsToHealthy: 2, direction: "down" });
     setupFakeWallet(clientDown);

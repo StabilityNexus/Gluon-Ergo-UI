@@ -362,7 +362,7 @@ describe("GluonStats Component Tests", () => {
     expect(screen.getByText("143%")).toBeDefined();
   });
 
-  it("renders Dollar stats with GUSD/GUSDC tickers, 1 USD label, and handles >300% or missing reserveRatio", () => {
+  it("renders Dollar stats with GUSD/GUSDC tickers, 1 USD label, and handles reserveRatio above 200% or missing", () => {
     const snapshot: ProtocolSnapshot = {
       ...createFakeSnapshot("healthy"),
       deployment: "gluon-dollar-v3",
@@ -384,10 +384,10 @@ describe("GluonStats Component Tests", () => {
     expect(screen.getByText("GUSDC")).toBeDefined();
     expect(screen.getByText("GUSD Supply")).toBeDefined();
     expect(screen.getByText("GUSDC Supply")).toBeDefined();
-    expect(
-      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
-    ).toBe(">300%");
-    expect(screen.getByText(">300%")).toBeDefined();
+    const reserveMeter = screen.getByRole("meter", { name: /reserve ratio/i });
+    expect(reserveMeter.getAttribute("aria-valuetext")).toBe("350%");
+    expect(reserveMeter.getAttribute("aria-valuemax")).toBe("350");
+    expect(screen.getAllByText("350%").length).toBeGreaterThan(0);
 
     const client = new FakeGluonClient("healthy");
     rerender(

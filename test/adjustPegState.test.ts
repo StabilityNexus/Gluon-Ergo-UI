@@ -231,6 +231,45 @@ describe("adjustPegState pure precedence tests", () => {
     });
   });
 
+  describe("force flag (forceAdjustPeg=true)", () => {
+    it("shows the panel for a healthy snapshot and enables a forced adjust when no steps remain", () => {
+      const res = getAdjustPegState({
+        ...baseInput,
+        snapshot: baseHealthySnapshot,
+        remainingSteps: 0,
+        force: true,
+      });
+      expect(res).toEqual({
+        visible: true,
+        disabled: false,
+        label: "Adjust peg (forced)",
+        action: "adjust",
+      });
+    });
+
+    it("keeps the normal step label when the reactor is unhealthy", () => {
+      const res = getAdjustPegState({ ...baseInput, force: true });
+      expect(res.label).toBe("Adjust peg (step 1 of 3)");
+      expect(res.action).toBe("adjust");
+    });
+
+    it("still yields to wallet, network, phase, error, and stale-oracle rules", () => {
+      const healthyForced = { ...baseInput, snapshot: baseHealthySnapshot, remainingSteps: 0, force: true };
+      expect(getAdjustPegState({ ...healthyForced, connected: false }).label).toBe("Connect wallet (top bar)");
+      expect(getAdjustPegState({ ...healthyForced, networkBlocked: true }).label).toBe("Wrong network");
+      expect(getAdjustPegState({ ...healthyForced, phase: "signing" }).label).toBe("Waiting for your wallet…");
+      expect(getAdjustPegState({ ...healthyForced, status: "error" }).label).toBe("Waiting for the network…");
+      expect(
+        getAdjustPegState({ ...healthyForced, snapshot: { ...baseHealthySnapshot, oracleAge: 40 } }).label
+      ).toBe("Waiting for the next oracle update…");
+    });
+
+    it("is hidden without a snapshot, and without force a healthy snapshot stays hidden", () => {
+      expect(getAdjustPegState({ ...baseInput, snapshot: undefined, force: true }).visible).toBe(false);
+      expect(getAdjustPegState({ ...baseInput, snapshot: baseHealthySnapshot, remainingSteps: 0 }).visible).toBe(false);
+    });
+  });
+
   describe("precedence collisions", () => {
     it("not connected beats networkBlocked", () => {
       const res = getAdjustPegState({

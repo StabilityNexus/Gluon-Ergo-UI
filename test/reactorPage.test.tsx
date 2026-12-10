@@ -129,6 +129,40 @@ describe("ReactorDashboard Page Tests", () => {
     expect(screen.getAllByRole("meter")).toHaveLength(2);
   });
 
+  it("shows the Adjust peg panel only while the reactor is unhealthy", async () => {
+    const healthy = new FakeGluonClient("healthy");
+    const { unmount } = render(
+      <ErgoProvider>
+        <GluonProvider client={healthy as unknown as GluonClient} pollIntervalMs={100000}>
+          <ReactorDashboard />
+        </GluonProvider>
+      </ErgoProvider>
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByText("Adjust peg")).toBeNull();
+    unmount();
+
+    const unhealthy = new FakeGluonClient("above-range");
+    render(
+      <ErgoProvider>
+        <GluonProvider client={unhealthy as unknown as GluonClient} pollIntervalMs={100000}>
+          <ReactorDashboard />
+        </GluonProvider>
+      </ErgoProvider>
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByText("The peg factor will be lowered.")).toBeDefined();
+    // Not connected: the button asks for the wallet
+    expect(screen.getByRole("button", { name: "Connect wallet (top bar)" })).toBeDefined();
+    // The dashboard itself is unchanged
+    expect(screen.getByTestId("ratios-panel").querySelectorAll('[role="meter"]')).toHaveLength(2);
+  });
+
   it("surfaces error message as role='alert' inside Ratios panel when initial fetch fails without snapshot", async () => {
     const client = new FakeGluonClient("healthy");
     client.fetchChainState = async () => {

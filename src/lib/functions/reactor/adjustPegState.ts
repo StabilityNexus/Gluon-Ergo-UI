@@ -20,6 +20,8 @@ export interface AdjustPegStateInput {
   phase: AdjustPegPhase;
   stepsDone: number;
   remainingSteps?: number;
+  /** Shows the panel and enables the button even when the reactor is healthy (URL flag `forceAdjustPeg=true`). */
+  force?: boolean;
 }
 
 export interface AdjustPegState {
@@ -40,14 +42,18 @@ export interface AdjustPegState {
  * 4.  phase === "timeout": "Check again" (enabled, "recheck")
  * 5.  error || status === "error": "Waiting for the network…" (disabled, "none")
  * 6.  snapshot.oracleAge >= 35: "Waiting for the next oracle update…" (disabled, "none")
- * 7.  !remainingSteps || remainingSteps === 0: "Checking…" (disabled, "none")
+ * 7.  !remainingSteps || remainingSteps === 0: "Checking…" (disabled, "none");
+ *     with force: "Adjust peg (forced)" (enabled, "adjust")
  * 8.  Otherwise: "Adjust peg (step ${stepsDone + 1} of ${stepsDone + remainingSteps})" (enabled, "adjust")
+ *
+ * The panel is visible when the snapshot is unhealthy, or when `force` is set and a snapshot exists.
  *
  * @param input - Current snapshot, wallet connection, network, and execution phase.
  * @returns Evaluated AdjustPegState object.
  */
 export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
-  const visible = input.snapshot !== undefined && input.snapshot.healthy === false;
+  const visible =
+    input.snapshot !== undefined && (input.snapshot.healthy === false || input.force === true);
 
   if (!visible) {
     return {
@@ -130,6 +136,14 @@ export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
 
   // 7. Remaining steps not yet known or 0
   if (input.remainingSteps === undefined || input.remainingSteps === 0) {
+    if (input.force) {
+      return {
+        visible: true,
+        disabled: false,
+        label: "Adjust peg (forced)",
+        action: "adjust",
+      };
+    }
     return {
       visible: true,
       disabled: true,

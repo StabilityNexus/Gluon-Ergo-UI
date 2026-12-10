@@ -127,7 +127,9 @@ Users can perform four core actions from `/swap/`:
 - **Fusion**: merge neutron + proton tokens back into ERG.
 - **Transmute (Neutron → Proton)** and **Transmute (Proton → Neutron)**: swap directly between the two reactor tokens within the healthy range.
 
-**Adjust Peg:** A reactor operates normally while its fusion ratio $q$ stays within the healthy band (`50%–98%`). If a large oracle price move pushes $q$ outside that range, protocol swaps pause and **Adjust Peg** becomes available on `/reactor/` to restore target equilibrium by updating the reactor's peg factor (and/or splitting into a two-step transaction when a peg adjustment must be prepared and executed across blocks).
+**Adjust Peg:** A reactor operates normally while its fusion ratio $q$ stays within the healthy band (`50%–98%`). If a large oracle price move pushes $q$ outside that range, protocol swaps pause and an **Adjust peg** card appears on `/swap/` and `/reactor/`. Its button builds an Adjust Peg transaction with the SDK, asks the connected wallet to sign it, and submits it; each transaction moves the peg factor by 1 %, and the card shows how many steps are needed at the current price.
+
+For testing, add `?forceAdjustPeg=true` to either page's URL. The card then shows while the reactor is healthy too, and the button builds and submits the transaction anyway (the contract is expected to reject it).
 
 ---
 

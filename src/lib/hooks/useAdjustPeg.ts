@@ -17,9 +17,12 @@ import {
   handleAdjustPegStep,
   waitForReactorBox,
 } from "@/lib/functions/reactor/handleAdjustPeg";
+import { buildForcedAdjustPeg } from "@/lib/functions/reactor/forceAdjustPeg";
 
 export interface UseAdjustPegOptions {
   networkBlocked?: boolean;
+  /** Show the panel and build the transaction even while the reactor is healthy (URL flag `forceAdjustPeg=true`). */
+  force?: boolean;
   pollMs?: number;
   timeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -103,6 +106,7 @@ export function useAdjustPeg(options?: UseAdjustPegOptions): UseAdjustPegResult 
       connected: isConnected,
       walletReady,
       networkBlocked: options?.networkBlocked,
+      force: options?.force,
       phase,
       stepsDone: effectiveStepsDone,
       remainingSteps,
@@ -114,6 +118,7 @@ export function useAdjustPeg(options?: UseAdjustPegOptions): UseAdjustPegResult 
     isConnected,
     walletReady,
     options?.networkBlocked,
+    options?.force,
     phase,
     effectiveStepsDone,
     remainingSteps,
@@ -141,6 +146,7 @@ export function useAdjustPeg(options?: UseAdjustPegOptions): UseAdjustPegResult 
   const timeoutMs = options?.timeoutMs;
   const sleep = options?.sleep;
   const now = options?.now;
+  const force = options?.force === true;
 
   const run = useCallback(async (): Promise<void> => {
     if (inFlightRef.current) return;
@@ -163,6 +169,7 @@ export function useAdjustPeg(options?: UseAdjustPegOptions): UseAdjustPegResult 
             setLastTxId(txHash);
             setPhase("waiting");
           },
+          buildTx: force ? (chain, funding) => buildForcedAdjustPeg(client, chain, funding) : undefined,
         });
 
         if (!res.ok) {
@@ -224,6 +231,7 @@ export function useAdjustPeg(options?: UseAdjustPegOptions): UseAdjustPegResult 
     timeoutMs,
     sleep,
     now,
+    force,
     effectiveStepsDone,
     effectiveLastTxId,
   ]);

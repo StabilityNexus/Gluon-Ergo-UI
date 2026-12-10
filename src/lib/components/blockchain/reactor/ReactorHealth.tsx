@@ -12,7 +12,6 @@ import {
   bandPosition,
   formatHealthStatusLabel,
   formatQPercent,
-  RESERVE_RATIO_MAX,
   RESERVE_RATIO_MIN,
   reserveRatioGaugeState,
 } from "@/lib/functions/reactor/health";
@@ -31,7 +30,7 @@ export interface ReactorHealthProps {
 
 /**
  * Presentational Ratios & reactor health panel displaying two accessible gauges:
- * 1. Reserve ratio (100%–300% scale, ~102%–200% healthy band)
+ * 1. Reserve ratio (0% to max(ratio, 200%) scale, ~102%–200% healthy band)
  * 2. Fusion ratio q (0%–100% scale, 50%–98% healthy band) with Healthy / below / above text status
  *
  * Handles loading, initial error (`role="alert"`), and stale retained-snapshot (`role="status"`) states cleanly.
@@ -107,16 +106,16 @@ export function ReactorHealth({
                     label="Reserve ratio"
                     valueText={reserveGauge.valueText}
                     min={RESERVE_RATIO_MIN}
-                    max={RESERVE_RATIO_MAX}
+                    max={reserveGauge.scaleMax}
                     valueNow={reserveGauge.ariaValueNow}
                     ariaLabel={`Reserve ratio is ${reserveGauge.valueText}, healthy band approximately 102% to 200%`}
                     ariaValueText={reserveGauge.valueText}
                     fillPercent={reserveGauge.fillPercent}
                     bandStartPercent={reserveGauge.bandStartPercent}
                     bandEndPercent={reserveGauge.bandEndPercent}
-                    minLabel="100%"
+                    minLabel={`${RESERVE_RATIO_MIN}%`}
                     bandLabel="Healthy band: ~102% – 200%"
-                    maxLabel="300%"
+                    maxLabel={`${reserveGauge.scaleMax}%`}
                     healthy={reserveGauge.healthy}
                     valid={reserveGauge.valid}
                   />

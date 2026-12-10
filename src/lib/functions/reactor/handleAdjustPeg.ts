@@ -4,7 +4,8 @@
  * @module lib/functions/reactor
  */
 
-import { GluonError, type ChainState, type GluonClient } from "@stability-nexus/gluon-ergo-sdk";
+import type { EIP12UnsignedTransaction } from "@fleet-sdk/common";
+import { GluonError, type ChainState, type Funding, type GluonClient } from "@stability-nexus/gluon-ergo-sdk";
 import type { WalletOperations } from "./types";
 import {
   handleTransactionError,
@@ -44,6 +45,8 @@ export interface HandleAdjustPegStepParams {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   onSubmitted?: (txHash: string) => void;
+  /** Replaces `client.buildAdjustPeg` (used by the `forceAdjustPeg=true` URL flag). */
+  buildTx?: (chain: ChainState, funding: Funding) => EIP12UnsignedTransaction;
 }
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -171,7 +174,7 @@ export async function waitForReactorBox({
  * Executes a single Adjust Peg step:
  * 1. Refreshes chain state
  * 2. Fetches wallet UTXOs and change address
- * 3. Builds unsigned transaction via client.buildAdjustPeg
+ * 3. Builds unsigned transaction via client.buildAdjustPeg (or `buildTx` when given)
  * 4. Requests wallet signature (cancellation stops silently with no toast)
  * 5. Submits signed transaction to the network
  * 6. Signals onSubmitted callback and displays success toast
@@ -189,6 +192,7 @@ export async function handleAdjustPegStep({
   sleep = defaultSleep,
   now = Date.now,
   onSubmitted,
+  buildTx,
 }: HandleAdjustPegStepParams): Promise<AdjustPegResult> {
   // 1. Refresh chain state before building
   let freshChain: ChainState;
@@ -211,10 +215,8 @@ export async function handleAdjustPegStep({
   // 3. Build unsigned transaction
   let unsignedTx;
   try {
-    unsignedTx = client.buildAdjustPeg(freshChain, {
-      userBoxes,
-      changeAddress,
-    });
+    const funding: Funding = { userBoxes, changeAddress };
+    unsignedTx = buildTx ? buildTx(freshChain, funding) : client.buildAdjustPeg(freshChain, funding);
   } catch (err: unknown) {
     return mapAdjustPegError(err);
   }

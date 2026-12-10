@@ -116,8 +116,9 @@ export function formatDriftRatio(pegFactor: bigint, initialPegFactor: bigint): s
   return `${prefix}${whole.toString()}.${frac}`;
 }
 
-export const RESERVE_RATIO_MIN = 100;
-export const RESERVE_RATIO_MAX = 300;
+export const RESERVE_RATIO_MIN = 0;
+/** The gauge's upper bound when the reserve ratio is at most 200%; above that the ratio itself is the bound. */
+export const RESERVE_RATIO_DEFAULT_MAX = 200;
 export const RESERVE_RATIO_HEALTHY_MIN = 102;
 export const RESERVE_RATIO_HEALTHY_MAX = 200;
 
@@ -125,6 +126,8 @@ export interface ReserveRatioGaugeState {
   valid: boolean;
   valueText: string;
   ariaValueNow: number;
+  /** Upper bound of the gauge scale: max(reserveRatio, 200), rounded to a whole percent. */
+  scaleMax: number;
   fillPercent: number;
   bandStartPercent: number;
   bandEndPercent: number;
@@ -132,27 +135,31 @@ export interface ReserveRatioGaugeState {
 }
 
 /**
- * Maps snapshot.reserveRatio (percentage, e.g. 155) onto a 100%–300% gauge scale
+ * Maps snapshot.reserveRatio (percentage, e.g. 155) onto a gauge scale from 0% to max(reserveRatio, 200%)
  * with healthy band ticks at ~102%–200% (corresponding to q 98%–50%).
- * Clamps above 300% with text ">300%" and returns "—" for missing/invalid inputs.
+ * Returns "—" for missing/invalid inputs.
  */
 export function reserveRatioGaugeState(
   reserveRatio: number | null | undefined
 ): ReserveRatioGaugeState {
-  const span = RESERVE_RATIO_MAX - RESERVE_RATIO_MIN;
-  const bandStartPercent = ((RESERVE_RATIO_HEALTHY_MIN - RESERVE_RATIO_MIN) / span) * 100;
-  const bandEndPercent = ((RESERVE_RATIO_HEALTHY_MAX - RESERVE_RATIO_MIN) / span) * 100;
+  const valid =
+    reserveRatio !== null &&
+    reserveRatio !== undefined &&
+    Number.isFinite(reserveRatio) &&
+    reserveRatio > 0;
 
-  if (
-    reserveRatio === null ||
-    reserveRatio === undefined ||
-    !Number.isFinite(reserveRatio) ||
-    reserveRatio <= 0
-  ) {
+  const scaleMax = valid ? Math.max(RESERVE_RATIO_DEFAULT_MAX, Math.round(reserveRatio)) : RESERVE_RATIO_DEFAULT_MAX;
+  const span = scaleMax - RESERVE_RATIO_MIN;
+  const toPercent = (value: number): number => Number((((value - RESERVE_RATIO_MIN) * 100) / span).toFixed(2));
+  const bandStartPercent = toPercent(RESERVE_RATIO_HEALTHY_MIN);
+  const bandEndPercent = toPercent(RESERVE_RATIO_HEALTHY_MAX);
+
+  if (!valid) {
     return {
       valid: false,
       valueText: "—",
       ariaValueNow: RESERVE_RATIO_MIN,
+      scaleMax,
       fillPercent: 0,
       bandStartPercent,
       bandEndPercent,
@@ -163,37 +170,12 @@ export function reserveRatioGaugeState(
   const healthy =
     reserveRatio >= RESERVE_RATIO_HEALTHY_MIN && reserveRatio <= RESERVE_RATIO_HEALTHY_MAX;
 
-  if (reserveRatio > RESERVE_RATIO_MAX) {
-    return {
-      valid: true,
-      valueText: ">300%",
-      ariaValueNow: RESERVE_RATIO_MAX,
-      fillPercent: 100,
-      bandStartPercent,
-      bandEndPercent,
-      healthy: false,
-    };
-  }
-
-  const rounded = Math.round(reserveRatio);
-  if (reserveRatio < RESERVE_RATIO_MIN) {
-    return {
-      valid: true,
-      valueText: `${rounded}%`,
-      ariaValueNow: RESERVE_RATIO_MIN,
-      fillPercent: 0,
-      bandStartPercent,
-      bandEndPercent,
-      healthy: false,
-    };
-  }
-
-  const fillPercent = Number((((reserveRatio - RESERVE_RATIO_MIN) * 100) / span).toFixed(2));
   return {
     valid: true,
-    valueText: `${rounded}%`,
+    valueText: `${Math.round(reserveRatio)}%`,
     ariaValueNow: Number(reserveRatio.toFixed(1)),
-    fillPercent,
+    scaleMax,
+    fillPercent: Math.min(100, toPercent(reserveRatio)),
     bandStartPercent,
     bandEndPercent,
     healthy,

@@ -64,9 +64,11 @@ describe("ReactorHealth Component Tests", () => {
     const meters = screen.getAllByRole("meter");
     expect(meters).toHaveLength(2);
 
-    // Gauge 1: Reserve ratio (100% - 300%)
-    expect(meters[0].getAttribute("aria-valuemin")).toBe("100");
-    expect(meters[0].getAttribute("aria-valuemax")).toBe("300");
+    // Gauge 1: Reserve ratio (0% - max(ratio, 200%))
+    expect(meters[0].getAttribute("aria-valuemin")).toBe("0");
+    expect(meters[0].getAttribute("aria-valuemax")).toBe("200");
+    expect(screen.getByText("0%")).toBeDefined();
+    expect(screen.getByText("200%")).toBeDefined();
     expect(meters[0].getAttribute("aria-valuenow")).toBe("155");
     expect(meters[0].getAttribute("aria-valuetext")).toBe("155%");
 
@@ -101,7 +103,7 @@ describe("ReactorHealth Component Tests", () => {
 
     const liveRegionsBefore = container.querySelectorAll('[aria-live="polite"]');
     expect(liveRegionsBefore[0]?.textContent).toBe("Reserve ratio: 155%");
-    expect(liveRegionsBefore[0]?.textContent).not.toContain("300%");
+    expect(liveRegionsBefore[0]?.textContent).not.toContain("200%");
 
     rerender(
       <ReactorHealth snapshot={updatedSnapshot} deployment={syntheticGoldDeployment} />
@@ -109,10 +111,10 @@ describe("ReactorHealth Component Tests", () => {
 
     const liveRegionsAfter = container.querySelectorAll('[aria-live="polite"]');
     expect(liveRegionsAfter[0]?.textContent).toBe("Reserve ratio: 201%");
-    expect(liveRegionsAfter[0]?.textContent).not.toContain("300%");
+    expect(liveRegionsAfter[0]?.textContent).not.toContain("200%");
   });
 
-  it("renders directional below/above healthy range wording and handles clamped or missing reserveRatio", () => {
+  it("renders directional below/above healthy range wording and extends the reserve scale above 200% or handles missing reserveRatio", () => {
     const below = {
       ...createFakeSnapshot("below-range"),
       reserveRatio: 350,
@@ -121,11 +123,13 @@ describe("ReactorHealth Component Tests", () => {
 
     expect(screen.getByText("Outside the healthy range (below 50%)")).toBeDefined();
     expect(screen.getByText("45.0 %")).toBeDefined();
-    expect(screen.getByText(">300%")).toBeDefined();
+    // The value and the scale's max label both read 350%
+    expect(screen.getAllByText("350%")).toHaveLength(2);
 
     const metersBelow = screen.getAllByRole("meter");
-    expect(metersBelow[0].getAttribute("aria-valuenow")).toBe("300");
-    expect(metersBelow[0].getAttribute("aria-valuetext")).toBe(">300%");
+    expect(metersBelow[0].getAttribute("aria-valuemax")).toBe("350");
+    expect(metersBelow[0].getAttribute("aria-valuenow")).toBe("350");
+    expect(metersBelow[0].getAttribute("aria-valuetext")).toBe("350%");
 
     cleanup();
 
