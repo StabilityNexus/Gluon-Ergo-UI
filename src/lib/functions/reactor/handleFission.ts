@@ -109,7 +109,7 @@ export async function handleFissionSwap({
   }
 
   // 8. Notify success and refresh chain state
-  handleTransactionSuccess(txHash, "fission");
+  handleTransactionSuccess(txHash, ACTION_TYPES.FISSION);
   await refresh().catch(() => {});
 
   return { txHash };

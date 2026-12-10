@@ -109,7 +109,7 @@ export async function handleFusionSwap({
   }
 
   // 8. Notify success and refresh chain state
-  handleTransactionSuccess(txHash, "fusion");
+  handleTransactionSuccess(txHash, ACTION_TYPES.FUSION);
   await refresh().catch(() => {});
 
   return { txHash };
