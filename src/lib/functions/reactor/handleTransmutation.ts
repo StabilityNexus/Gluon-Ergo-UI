@@ -122,7 +122,7 @@ export async function handleTransmutationSwap({
   }
 
   // 8. Notify success and refresh chain state
-  handleTransactionSuccess(txHash, actionName);
+  handleTransactionSuccess(txHash, actionType);
   await refresh().catch(() => {});
 
   return { txHash };

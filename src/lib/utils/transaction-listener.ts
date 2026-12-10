@@ -1,6 +1,6 @@
 import { NodeService } from "./node-service";
 import { toast } from "sonner";
-import { type ActionType } from "@/lib/constants/token";
+import { type ActionType, describeAction } from "@/lib/constants/token";
 import { env } from "@/config/env";
 
 // Transaction state interface
@@ -90,7 +90,7 @@ export class TransactionListener {
       }
 
       // Show initial status
-      toast.info(`${actionType.charAt(0).toUpperCase() + actionType.slice(1)} transaction submitted`, {
+      toast.info(`${describeAction(actionType)} submitted`, {
         description: "Waiting for blockchain confirmation...",
         duration: 8000,
       });
@@ -230,7 +230,7 @@ export class TransactionListener {
           (window as any).refreshWalletUI();
         }
 
-        toast.success(`${transactionState.actionType.charAt(0).toUpperCase() + transactionState.actionType.slice(1)} completed!`, {
+        toast.success(`${describeAction(transactionState.actionType)} completed!`, {
           description: "Your wallet balances have been updated.",
           duration: 8000,
         });

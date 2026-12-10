@@ -4,6 +4,7 @@
  * @module lib/utils
  */
 import { toast } from "sonner";
+import { describeAction } from "@/lib/constants/token";
 import { GluonError, type GluonErrorCode } from "@stability-nexus/gluon-ergo-sdk";
 import { formatUnits } from "./amounts";
 
@@ -249,8 +250,7 @@ export function handleTransactionError(error: unknown, actionType: string = "tra
 }
 
 export function handleTransactionSuccess(txHash: string, actionType: string, showToast: boolean = true): void {
-  const capitalizedAction = actionType.charAt(0).toUpperCase() + actionType.slice(1);
-  const successMessage = `${capitalizedAction} transaction submitted successfully!`;
+  const successMessage = `${describeAction(actionType)} submitted successfully!`;
 
   const explorerService = process.env.NEXT_PUBLIC_EXPLORER_URL || "https://explorer.ergoplatform.com";
   const explorerUrl = `${explorerService}/en/transactions/${txHash}`;
