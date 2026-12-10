@@ -10,6 +10,8 @@ interface ErgoConnectorWallet {
   connect: (params?: { createTx?: boolean }) => Promise<boolean>;
   isConnected: () => Promise<boolean>;
   isAuthorized?: () => Promise<boolean>;
+  /** Revokes the dApp's authorization in the wallet (EIP-12), so the next connect() prompts for a wallet/address again. */
+  disconnect?: () => Promise<boolean>;
 }
 
 // Declare global window types for EIP-12
@@ -267,11 +269,37 @@ export function ErgoProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(interval);
   }, [isInitialized]);
 
-  const disconnect = useCallback(() => {
+  const clearConnectionState = useCallback(() => {
     setIsConnected(false);
     setErgoWallet(undefined);
     localStorage.removeItem("connectedWallet");
   }, []);
+
+  // Pending wallet-side revocation; connect() awaits it so a quick reconnect cannot race the revoke.
+  const pendingRevokeRef = React.useRef<Promise<unknown> | null>(null);
+
+  const disconnect = useCallback(() => {
+    // Without revoking in the wallet, Nautilus keeps this site authorized for the previously
+    // selected wallet/address and the next connect() silently reuses it instead of prompting.
+    const savedWallet = localStorage.getItem("connectedWallet");
+    const connectors = typeof window === "undefined" ? undefined : window.ergoConnector;
+    const names = savedWallet ? [savedWallet] : Object.keys(connectors ?? {});
+    const revokes = names
+      .map((name) => connectors?.[name])
+      .filter((wallet): wallet is ErgoConnectorWallet => !!wallet && typeof wallet.disconnect === "function")
+      .map((wallet) =>
+        wallet.disconnect!().catch((error: unknown) => {
+          console.error("Error revoking wallet authorization:", error);
+        })
+      );
+    if (revokes.length > 0) {
+      const pending = Promise.all(revokes).finally(() => {
+        if (pendingRevokeRef.current === pending) pendingRevokeRef.current = null;
+      });
+      pendingRevokeRef.current = pending;
+    }
+    clearConnectionState();
+  }, [clearConnectionState]);
 
   const connect = useCallback(async (walletName: string): Promise<boolean> => {
     try {
@@ -279,6 +307,10 @@ export function ErgoProvider({ children }: { children: React.ReactNode }) {
 
       if (!ergoConnector?.[walletName]) {
         throw new Error("Wallet connector not found");
+      }
+
+      if (pendingRevokeRef.current) {
+        await pendingRevokeRef.current;
       }
 
       const connected = await ergoConnector[walletName].connect();
@@ -318,10 +350,10 @@ export function ErgoProvider({ children }: { children: React.ReactNode }) {
       return isWalletConnected;
     } catch (error) {
       console.error("Error connecting to wallet:", error);
-      disconnect();
+      clearConnectionState();
       return false;
     }
-  }, [disconnect]);
+  }, [clearConnectionState]);
 
   const signMessage = useCallback(async (address: string, message: string): Promise<string> => {
     const { ergo } = window;
