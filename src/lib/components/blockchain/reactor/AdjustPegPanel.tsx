@@ -17,7 +17,7 @@ import { Button } from "@/lib/components/ui/button";
 import { cn } from "@/lib/utils/utils";
 
 const MULTI_STEP_NOTE =
-  "Each Adjust Peg transaction changes the fusion ratio by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
+  "Each Adjust Peg transaction changes the peg factor by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
 
 export interface AdjustPegPanelProps {
   networkBlocked?: boolean;

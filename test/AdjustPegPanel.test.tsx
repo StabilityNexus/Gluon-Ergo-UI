@@ -236,7 +236,7 @@ describe("AdjustPegPanel Component Tests", () => {
 
   it("(1e) the multi-step note appears in both the unhealthy and the forced-while-healthy text", async () => {
     const note =
-      "Each Adjust Peg transaction changes the fusion ratio by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
+      "Each Adjust Peg transaction changes the peg factor by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
 
     const unhealthy = new ScriptedAdjustPegClient({ stepsToHealthy: 2, direction: "down" });
     await renderAdjustPegPanel(unhealthy);

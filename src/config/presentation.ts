@@ -27,7 +27,7 @@ export interface ThemeConfig {
 export interface Presentation {
   protocolName: string; // navbar and page titles: "GLUON GOLD"
   pegAsset: string; // "Gold" | "USD": also keys the transmute action types
-  pegUnit: string; // "1g" | "1 USD": one neutron targets "1 <pegUnit>" at the initial peg factor
+  pegUnit: string; // "1g of Gold" | "1 USD": one neutron targets "1 <pegUnit>" at the initial peg factor
   favicon: string; // "/logo/gluon.png" | "/logo/gluon-green.png"
   theme: ThemeConfig;
 }
@@ -36,7 +36,7 @@ export const PRESENTATION: Record<string, Presentation> = {
   "gluon-gold-v3": {
     protocolName: "GLUON GOLD",
     pegAsset: "Gold",
-    pegUnit: "1g",
+    pegUnit: "1g of Gold",
     favicon: "/logo/gluon.png",
     theme: {
       primary: "#ffd007",

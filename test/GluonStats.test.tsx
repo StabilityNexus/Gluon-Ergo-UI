@@ -153,7 +153,7 @@ describe("GluonStats Component Tests", () => {
       snapshot,
     });
 
-    expect(screen.getByText("1g")).toBeDefined();
+    expect(screen.getByText("1g of Gold")).toBeDefined();
     expect(screen.getByText("Gold (from Oracle)")).toBeDefined();
     expect(screen.getByTestId("stat-oracle-age").textContent).toBe("Oracle price age: 5 blocks");
     expect(screen.getByText("GAU")).toBeDefined();

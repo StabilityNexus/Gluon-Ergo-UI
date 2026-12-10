@@ -10,15 +10,10 @@ import { useRouter } from "next/router";
 import { WalletConnector } from "../blockchain/connector/WalletConnector";
 import { tokenConfig } from "@/config/tokenConfig";
 
-const navItems = [
+const navItems: { href: string; label: string; external?: boolean }[] = [
   { href: "/reactor", label: "Dashboard" },
   { href: "/swap", label: "Swap" },
   { href: "/history", label: "History" },
-  {
-    href: "https://docs.stability.nexus/gluon-protocols/gluon-overview",
-    label: "Docs",
-    external: true,
-  },
 ];
 
 export function TopNavbar() {
