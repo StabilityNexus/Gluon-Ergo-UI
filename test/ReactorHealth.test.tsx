@@ -24,7 +24,7 @@ describe("ReactorHealth Component Tests", () => {
       <ReactorHealth deployment={syntheticGoldDeployment} />
     );
     expect(screen.getByText("Loading reactor data…")).toBeDefined();
-    expect(screen.queryByText("Reactor health")).toBeNull();
+    expect(screen.queryByText("Ratios")).toBeNull();
 
     const { container: loadedContainer } = render(
       <ReactorHealth
@@ -39,57 +39,107 @@ describe("ReactorHealth Component Tests", () => {
     expect(placeholderRoot?.className).toBe(loadedRoot?.className);
   });
 
-  it("renders expected metrics, ERG prices, and accessible bar for a healthy snapshot with no USD text", () => {
-    const snapshot = createFakeSnapshot("healthy");
+  it("renders Ratios panel with exactly Reserve ratio and Fusion ratio q gauges and no duplicate price list", () => {
+    const snapshot = {
+      ...createFakeSnapshot("healthy"),
+      reserveRatio: 155,
+    };
     const { container } = render(
       <ReactorHealth snapshot={snapshot} deployment={syntheticGoldDeployment} />
     );
 
-    expect(screen.getByText("Reactor health")).toBeDefined();
+    expect(screen.getByText("Ratios")).toBeDefined();
     expect(screen.getByText("Healthy")).toBeDefined();
+    expect(screen.getByText("Reserve ratio")).toBeDefined();
+    expect(screen.getByText("155%")).toBeDefined();
+    expect(screen.getByText("Fusion ratio q")).toBeDefined();
     expect(screen.getByText("70.0 %")).toBeDefined();
-    expect(screen.getByText("peg factor 100.0 % of initial")).toBeDefined();
-    expect(screen.getByText("oracle price age: 5 blocks")).toBeDefined();
-    expect(screen.getByText("Prices and the peg")).toBeDefined();
-    expect(screen.getByText("1 GAU targets 1.000 × (1g gold)")).toBeDefined();
-    expect(screen.getAllByText("1.5 ERG").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText("0.5 ERG")).toBeDefined();
 
-    const bar = screen.getByRole("img");
-    const ariaLabel = bar.getAttribute("aria-label") ?? "";
-    expect(ariaLabel).toContain("70.0%");
-    expect(ariaLabel).toContain("50%");
-    expect(ariaLabel).toContain("98%");
+    // Removed sections must not appear
+    expect(screen.queryByText("Reactor health")).toBeNull();
+    expect(screen.queryByText("Prices and the peg")).toBeNull();
+    expect(screen.queryByText(/peg factor/i)).toBeNull();
+    expect(screen.queryByText(/oracle price age/i)).toBeNull();
+
+    const meters = screen.getAllByRole("meter");
+    expect(meters).toHaveLength(2);
+
+    // Gauge 1: Reserve ratio (100% - 300%)
+    expect(meters[0].getAttribute("aria-valuemin")).toBe("100");
+    expect(meters[0].getAttribute("aria-valuemax")).toBe("300");
+    expect(meters[0].getAttribute("aria-valuenow")).toBe("155");
+    expect(meters[0].getAttribute("aria-valuetext")).toBe("155%");
+
+    // Gauge 2: Fusion ratio q (0% - 100%)
+    expect(meters[1].getAttribute("aria-valuemin")).toBe("0");
+    expect(meters[1].getAttribute("aria-valuemax")).toBe("100");
+    expect(meters[1].getAttribute("aria-valuenow")).toBe("70");
+    expect(meters[1].getAttribute("aria-valuetext")).toBe("70.0% (Healthy)");
 
     const text = container.textContent ?? "";
     expect(text).not.toContain("USD");
-    expect(text).not.toContain("1 USD");
+
+    const liveRegions = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegions).toHaveLength(2);
+    expect(liveRegions[0]?.textContent).toBe("Reserve ratio: 155%");
+    expect(liveRegions[1]?.textContent).toBe("Fusion ratio q: 70.0% (Healthy)");
   });
 
-  it("renders 'Outside the healthy range' and drifted peg wording for unhealthy snapshots", () => {
-    const below = {
-      ...createFakeSnapshot("below-range"),
-      pegFactor: 990_000n,
-      initialPegFactor: 1_000_000n,
+  it("politely announces updated readings without including scale legends", () => {
+    const initialSnapshot = {
+      ...createFakeSnapshot("healthy"),
+      reserveRatio: 155,
     };
-    const { container: belowContainer } = render(
-      <ReactorHealth snapshot={below} deployment={syntheticGoldDeployment} />
+    const updatedSnapshot = {
+      ...createFakeSnapshot("healthy"),
+      reserveRatio: 201,
+    };
+
+    const { container, rerender } = render(
+      <ReactorHealth snapshot={initialSnapshot} deployment={syntheticGoldDeployment} />
     );
 
-    expect(screen.getByText("Outside the healthy range")).toBeDefined();
+    const liveRegionsBefore = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegionsBefore[0]?.textContent).toBe("Reserve ratio: 155%");
+    expect(liveRegionsBefore[0]?.textContent).not.toContain("300%");
+
+    rerender(
+      <ReactorHealth snapshot={updatedSnapshot} deployment={syntheticGoldDeployment} />
+    );
+
+    const liveRegionsAfter = container.querySelectorAll('[aria-live="polite"]');
+    expect(liveRegionsAfter[0]?.textContent).toBe("Reserve ratio: 201%");
+    expect(liveRegionsAfter[0]?.textContent).not.toContain("300%");
+  });
+
+  it("renders directional below/above healthy range wording and handles clamped or missing reserveRatio", () => {
+    const below = {
+      ...createFakeSnapshot("below-range"),
+      reserveRatio: 350,
+    };
+    render(<ReactorHealth snapshot={below} deployment={syntheticGoldDeployment} />);
+
+    expect(screen.getByText("Outside the healthy range (below 50%)")).toBeDefined();
     expect(screen.getByText("45.0 %")).toBeDefined();
-    expect(screen.getByText("peg factor 99.0 % of initial")).toBeDefined();
-    expect(screen.getByText("oracle price age: 8 blocks")).toBeDefined();
-    expect(screen.getByText("1 GAU targets 0.990 × (1g gold)")).toBeDefined();
-    expect(belowContainer.textContent ?? "").not.toContain("USD");
+    expect(screen.getByText(">300%")).toBeDefined();
+
+    const metersBelow = screen.getAllByRole("meter");
+    expect(metersBelow[0].getAttribute("aria-valuenow")).toBe("300");
+    expect(metersBelow[0].getAttribute("aria-valuetext")).toBe(">300%");
 
     cleanup();
 
-    const above = createFakeSnapshot("above-range");
+    const above = {
+      ...createFakeSnapshot("above-range"),
+      reserveRatio: Number.NaN,
+    };
     render(<ReactorHealth snapshot={above} deployment={syntheticGoldDeployment} />);
-    expect(screen.getByText("Outside the healthy range")).toBeDefined();
+    expect(screen.getByText("Outside the healthy range (above 98%)")).toBeDefined();
     expect(screen.getByText("99.0 %")).toBeDefined();
-    expect(screen.getByText("oracle price age: 12 blocks")).toBeDefined();
+    expect(screen.getByText("—")).toBeDefined();
+
+    const metersAbove = screen.getAllByRole("meter");
+    expect(metersAbove[0].getAttribute("aria-valuetext")).toBe("—");
   });
 
   it("renders error message instead of loading text when status is error without snapshot", () => {
@@ -144,10 +194,10 @@ describe("ReactorHealth Component Tests", () => {
     );
 
     // Metrics are retained
-    expect(screen.getByText("Reactor health")).toBeDefined();
+    expect(screen.getByText("Ratios")).toBeDefined();
     expect(screen.getByText("Healthy")).toBeDefined();
     expect(screen.getByText("70.0 %")).toBeDefined();
-    expect(screen.getByText("Prices and the peg")).toBeDefined();
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
 
     // Stale status line is visible with role="status"
     const statusLine = screen.getByRole("status");

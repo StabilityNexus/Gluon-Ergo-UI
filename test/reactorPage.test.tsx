@@ -103,7 +103,33 @@ describe("ReactorDashboard Page Tests", () => {
     }
   });
 
-  it("surfaces error message in ReactorHealth when initial fetch fails without snapshot", async () => {
+  it("renders dashboard without standalone Reactor health card, with two gauges in Ratios and oracle age in first stat card", async () => {
+    const client = new FakeGluonClient("healthy");
+
+    render(
+      <ErgoProvider>
+        <GluonProvider client={client as unknown as GluonClient} pollIntervalMs={100000}>
+          <ReactorDashboard />
+        </GluonProvider>
+      </ErgoProvider>
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(screen.queryByText("Reactor health")).toBeNull();
+    expect(screen.queryByText("Prices and the peg")).toBeNull();
+    expect(screen.queryByText("Fusion Ratio (q)")).toBeNull();
+    expect(screen.queryByText("Peg Factor vs Initial")).toBeNull();
+    expect(screen.getByTestId("stat-oracle-age").textContent).toBe("Oracle price age: 5 blocks");
+
+    const ratiosPanel = screen.getByTestId("ratios-panel");
+    expect(ratiosPanel.querySelectorAll('[role="meter"]')).toHaveLength(2);
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
+  });
+
+  it("surfaces error message as role='alert' inside Ratios panel when initial fetch fails without snapshot", async () => {
     const client = new FakeGluonClient("healthy");
     client.fetchChainState = async () => {
       throw new GluonError("NODE_ERROR", "node unreachable");
@@ -126,7 +152,7 @@ describe("ReactorDashboard Page Tests", () => {
     expect(screen.queryByText("Loading reactor data…")).toBeNull();
   });
 
-  it("surfaces stale warning in ReactorHealth when refresh fails with retained snapshot", async () => {
+  it("surfaces stale warning inside Ratios panel when refresh fails with retained snapshot", async () => {
     let shouldFail = false;
     const client = new FakeGluonClient("healthy");
     const originalFetch = client.fetchChainState.bind(client);

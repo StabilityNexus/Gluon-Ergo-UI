@@ -155,13 +155,25 @@ describe("GluonStats Component Tests", () => {
 
     expect(screen.getByText("1g")).toBeDefined();
     expect(screen.getByText("Gold (from Oracle)")).toBeDefined();
+    expect(screen.getByTestId("stat-oracle-age").textContent).toBe("Oracle price age: 5 blocks");
     expect(screen.getByText("GAU")).toBeDefined();
     expect(screen.getByText("GAUC")).toBeDefined();
     expect(screen.getByTestId("stat-tvl").textContent).toBe("1K ERG");
-    expect(screen.getByTestId("stat-fusion-ratio").textContent).toBe("70.0%");
-    expect(screen.getByTestId("stat-reserve-ratio").textContent).toBe("143%");
-    expect(screen.getByTestId("stat-target-price").textContent).toBe("1.5 ERG");
-    expect(screen.getByTestId("stat-peg-drift").textContent).toBe("100.0%");
+    expect(screen.getByText("Target: 1.5 ERG")).toBeDefined();
+    expect(screen.getByText("100.0% of initial")).toBeDefined();
+
+    // Ratios panel has exactly two gauges and NO removed duplicate stat tiles
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
+    const reserveMeter = screen.getByRole("meter", { name: /reserve ratio/i });
+    const fusionMeter = screen.getByRole("meter", { name: /fusion ratio/i });
+    expect(reserveMeter.getAttribute("aria-valuetext")).toBe("143%");
+    expect(fusionMeter.getAttribute("aria-valuetext")).toBe("70.0% (Healthy)");
+    expect(screen.getByText("143%")).toBeDefined();
+    expect(screen.getByText("70.0 %")).toBeDefined();
+    expect(screen.queryByText("Fusion Ratio (q)")).toBeNull();
+    expect(screen.queryByText("Peg Factor vs Initial")).toBeNull();
+    expect(screen.queryByText("GAU Target Price")).toBeNull();
+
     expect(screen.getByTestId("stat-crash-cushion").textContent).toBe("35.0%");
     expect(screen.getByTestId("stat-until-adjustment").textContent).toBe("15.0% fall before trading pauses");
     expect(screen.getByTestId("stat-proton-leverage").textContent).toBe("2.10x");
@@ -252,9 +264,10 @@ describe("GluonStats Component Tests", () => {
     expect(screen.queryByText("Showing last known data")).toBeNull();
   });
 
-  it("renders Gold stats at peg drift 0.99 and shows '—' when protonLeverage is undefined", () => {
+  it("renders Gold stats with two-line target sub-text, singular oracle age, and '—' for missing protonLeverage", () => {
     const snapshot: ProtocolSnapshot = {
       ...createFakeSnapshot("healthy"),
+      oracleAge: 1,
       pegFactor: 990_000n,
       initialPegFactor: 1_000_000n,
       pegDrift: 0.99,
@@ -262,15 +275,16 @@ describe("GluonStats Component Tests", () => {
       protonLeverage: undefined,
     };
 
-    renderWithGluon(<GluonStats />, {
+    const { container } = renderWithGluon(<GluonStats />, {
       deployment: syntheticGoldDeployment,
       presentation: PRESENTATION["gluon-gold-v3"],
       snapshot,
     });
 
-    expect(screen.getByTestId("stat-peg-drift").textContent).toBe("99.0%");
-    expect(screen.getByTestId("stat-target-price").textContent).toBe("1.485 ERG");
-    expect(screen.getByText("Target: 1.485 ERG (peg 99.0% of initial)")).toBeDefined();
+    expect(screen.getByTestId("stat-oracle-age").textContent).toBe("Oracle price age: 1 block");
+    expect(screen.getByText("Target: 1.485 ERG")).toBeDefined();
+    expect(screen.getByText("99.0% of initial")).toBeDefined();
+    expect(container.textContent ?? "").not.toContain("(peg ");
     expect(screen.getByTestId("stat-proton-leverage").textContent).toBe("—");
   });
 
@@ -338,21 +352,27 @@ describe("GluonStats Component Tests", () => {
       snapshot: realSnapshot,
     });
 
-    expect(screen.getByTestId("stat-fusion-ratio").textContent).toBe("70.0%");
-    expect(screen.getByTestId("stat-reserve-ratio").textContent).toBe("143%");
+    expect(
+      screen.getByRole("meter", { name: /fusion ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("70.0% (Healthy)");
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("143%");
+    expect(screen.getByText("70.0 %")).toBeDefined();
+    expect(screen.getByText("143%")).toBeDefined();
   });
 
-  it("renders Dollar stats with GUSD/GUSDC tickers and 1 USD label", () => {
+  it("renders Dollar stats with GUSD/GUSDC tickers, 1 USD label, and handles >300% or missing reserveRatio", () => {
     const snapshot: ProtocolSnapshot = {
       ...createFakeSnapshot("healthy"),
       deployment: "gluon-dollar-v3",
-      reserveRatio: 142.86,
+      reserveRatio: 350,
       pegFactor: 1_000_000_000n,
       initialPegFactor: 1_000_000_000n,
       pegDrift: 1.0,
     };
 
-    renderWithGluon(<GluonStats />, {
+    const { rerender } = renderWithGluon(<GluonStats />, {
       deployment: syntheticDollarDeployment,
       presentation: PRESENTATION["gluon-dollar-v3"],
       snapshot,
@@ -364,6 +384,30 @@ describe("GluonStats Component Tests", () => {
     expect(screen.getByText("GUSDC")).toBeDefined();
     expect(screen.getByText("GUSD Supply")).toBeDefined();
     expect(screen.getByText("GUSDC Supply")).toBeDefined();
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe(">300%");
+    expect(screen.getByText(">300%")).toBeDefined();
+
+    const client = new FakeGluonClient("healthy");
+    rerender(
+      <GluonContext.Provider
+        value={{
+          deployment: syntheticDollarDeployment,
+          presentation: PRESENTATION["gluon-dollar-v3"],
+          client: client as unknown as GluonContextValue["client"],
+          snapshot: { ...snapshot, reserveRatio: Number.NaN },
+          status: "ready",
+          refresh: async () => client.fetchChainState(),
+        }}
+      >
+        <GluonStats />
+      </GluonContext.Provider>
+    );
+    expect(
+      screen.getByRole("meter", { name: /reserve ratio/i }).getAttribute("aria-valuetext")
+    ).toBe("—");
+    expect(screen.getByText("—")).toBeDefined();
   });
 });
 

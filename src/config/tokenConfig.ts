@@ -154,8 +154,15 @@ export const tokenThemeCssVariables = {
   "--button-hover-foreground-dark": presentation.theme.buttonHoverForegroundDark,
 };
 
-export const formatPegAsset = (format: "lowercase" | "uppercase" | "title" = "title"): string => {
-  const asset = tokenConfig.peg.type;
+/**
+ * Formats a peg asset label from presentation metadata.
+ * Preserves the exact casing from presentation.pegAsset (e.g. "USD", "Gold")
+ * for default/title mode instead of lowercasing uppercase acronyms like "USD".
+ */
+export const formatPegAssetValue = (
+  asset: string,
+  format: "lowercase" | "uppercase" | "title" = "title"
+): string => {
   switch (format) {
     case "lowercase":
       return asset.toLowerCase();
@@ -163,9 +170,12 @@ export const formatPegAsset = (format: "lowercase" | "uppercase" | "title" = "ti
       return asset.toUpperCase();
     case "title":
     default:
-      return asset.charAt(0).toUpperCase() + asset.slice(1).toLowerCase();
+      return asset;
   }
 };
+
+export const formatPegAsset = (format: "lowercase" | "uppercase" | "title" = "title"): string =>
+  formatPegAssetValue(tokenConfig.peg.type, format);
 
 export const formatPegUnit = (): string => tokenConfig.peg.unit;
 export const getPegDescription = (): string => tokenConfig.peg.description;

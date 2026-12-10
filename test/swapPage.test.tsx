@@ -1,6 +1,6 @@
 /**
  * @file swapPage.test.tsx
- * @description Integration and hydration tests for SwapPage verifying NetworkGuard, ReactorHealth, AdjustPegPanel, and ReactorSwap integration.
+ * @description Integration and hydration tests for SwapPage verifying NetworkGuard, AdjustPegPanel, and ReactorSwap integration with no health gauge.
  * @module test
  */
 
@@ -13,7 +13,6 @@ import { GluonError, type GluonClient } from "@stability-nexus/gluon-ergo-sdk";
 import type { Box, Amount } from "@fleet-sdk/common";
 import { ErgoProvider, useErgo } from "@/lib/providers/ErgoProvider";
 import { GluonProvider } from "@/lib/providers/GluonProvider";
-import { useGluon } from "@/lib/hooks/useGluon";
 import SwapPage from "@/pages/swap";
 import { ScriptedAdjustPegClient } from "./helpers/scriptedAdjustPegClient";
 
@@ -32,21 +31,6 @@ function ConnectHelper() {
       }}
     >
       Connect Nautilus
-    </button>
-  );
-}
-
-function RefreshHelper() {
-  const { refresh } = useGluon();
-  return (
-    <button
-      type="button"
-      data-testid="refresh-button"
-      onClick={() => {
-        void refresh().catch(() => {});
-      }}
-    >
-      Refresh Gluon
     </button>
   );
 }
@@ -118,7 +102,6 @@ describe("SwapPage Integration Tests", () => {
         <ErgoProvider>
           <GluonProvider client={client as unknown as GluonClient} pollIntervalMs={100000}>
             <ConnectHelper />
-            <RefreshHelper />
             <SwapPage />
           </GluonProvider>
         </ErgoProvider>
@@ -127,7 +110,7 @@ describe("SwapPage Integration Tests", () => {
     return result!;
   }
 
-  it("healthy reactor renders ReactorHealth metrics, swap card, and no AdjustPegPanel", async () => {
+  it("healthy reactor renders swap card and no AdjustPegPanel or health gauge", async () => {
     const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
     setupWallet("9f4QF8AD1nQ3nJahQVkMj8hFSVVzVom77b52JU7EW71Zexg6N8v");
     const { container } = await renderSwapPage(client);
@@ -136,10 +119,11 @@ describe("SwapPage Integration Tests", () => {
       fireEvent.click(screen.getByTestId("connect-button"));
     });
 
-    // ReactorHealth elements present
-    expect(screen.getByText("Reactor health")).toBeDefined();
-    expect(screen.getByText("Prices and the peg")).toBeDefined();
-    expect(screen.getByText("Healthy")).toBeDefined();
+    // ReactorHealth card and gauges must NOT be rendered on the swap page
+    expect(screen.queryByText("Reactor health")).toBeNull();
+    expect(screen.queryByText("Prices and the peg")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
 
     // AdjustPegPanel is NOT rendered
     expect(screen.queryByText("Adjust peg")).toBeNull();
@@ -149,7 +133,7 @@ describe("SwapPage Integration Tests", () => {
     expect(screen.getByRole("heading", { name: "Reactor" })).toBeDefined();
   });
 
-  it("unhealthy reactor renders AdjustPegPanel alongside ReactorHealth", async () => {
+  it("unhealthy reactor renders AdjustPegPanel with no health gauge", async () => {
     const client = new ScriptedAdjustPegClient({ stepsToHealthy: 2, direction: "down" });
     setupWallet("9f4QF8AD1nQ3nJahQVkMj8hFSVVzVom77b52JU7EW71Zexg6N8v");
     await renderSwapPage(client);
@@ -158,8 +142,10 @@ describe("SwapPage Integration Tests", () => {
       fireEvent.click(screen.getByTestId("connect-button"));
     });
 
-    // ReactorHealth shows outside range
-    expect(screen.getByText("Outside the healthy range")).toBeDefined();
+    expect(screen.queryByText("Reactor health")).toBeNull();
+    expect(screen.queryByText("Outside the healthy range")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
 
     // AdjustPegPanel is visible with heading and button
     expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
@@ -211,43 +197,7 @@ describe("SwapPage Integration Tests", () => {
     expect(screen.queryByRole("button", { name: "Wrong network" })).toBeNull();
   });
 
-  it("surfaces stale warning in ReactorHealth when refresh fails with retained snapshot", async () => {
-    let shouldFail = false;
-    const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
-    const originalFetch = client.fetchChainState.bind(client);
-    client.fetchChainState = async () => {
-      if (shouldFail) {
-        throw new Error("Network timeout");
-      }
-      return originalFetch();
-    };
-
-    setupWallet("9f4QF8AD1nQ3nJahQVkMj8hFSVVzVom77b52JU7EW71Zexg6N8v");
-    await renderSwapPage(client);
-
-    // Initial render is healthy with no stale warning
-    expect(screen.getByText("Healthy")).toBeDefined();
-    expect(
-      screen.queryByText("Last update failed; showing the last known data. Retrying.")
-    ).toBeNull();
-
-    // Trigger refresh that fails
-    shouldFail = true;
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("refresh-button"));
-    });
-
-    // Stale warning is surfaced in ReactorHealth
-    const staleMsg = screen.getByText(
-      "Last update failed; showing the last known data. Retrying."
-    );
-    expect(staleMsg).toBeDefined();
-    expect(staleMsg.getAttribute("role")).toBe("status");
-    expect(screen.getByText("Healthy")).toBeDefined();
-    expect(screen.getByText("Healthy").getAttribute("data-stale")).toBe("true");
-  });
-
-  it("surfaces error message in ReactorHealth when initial fetch fails without snapshot", async () => {
+  it("surfaces error message in ReactorSwap banner when initial fetch fails without snapshot", async () => {
     const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
     client.fetchChainState = async () => {
       throw new GluonError("NODE_ERROR", "node unreachable");
@@ -256,10 +206,10 @@ describe("SwapPage Integration Tests", () => {
     setupWallet("9f4QF8AD1nQ3nJahQVkMj8hFSVVzVom77b52JU7EW71Zexg6N8v");
     await renderSwapPage(client);
 
-    // Surfaced across ReactorHealth and ReactorSwap banner
+    // Surfaced in ReactorSwap banner (ReactorHealth is no longer on the swap page)
     const messages = screen.getAllByText("Reconnecting to the node.");
-    expect(messages.length).toBe(2);
-    expect(screen.queryByText("Loading reactor data…")).toBeNull();
+    expect(messages.length).toBe(1);
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 
   it("hydrates cleanly without errors", async () => {
