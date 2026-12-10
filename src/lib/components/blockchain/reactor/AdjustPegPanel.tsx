@@ -7,16 +7,24 @@
 import React from "react";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useAdjustPeg } from "@/lib/hooks/useAdjustPeg";
-import { useForceAdjustPeg } from "@/lib/hooks/useForceAdjustPeg";
+import { useAdjustPegUrlFlags } from "@/lib/hooks/useForceAdjustPeg";
+import { Q_BAND_MIDPOINT } from "@/lib/functions/reactor/forceAdjustPeg";
+import { openWalletConnector } from "@/lib/components/blockchain/connector/WalletConnector";
+import { useErgo } from "@/lib/providers/ErgoProvider";
 import { formatUnits } from "@/lib/utils/amounts";
 import { Card } from "@/lib/components/ui/card";
 import { Button } from "@/lib/components/ui/button";
 import { cn } from "@/lib/utils/utils";
 
+const MULTI_STEP_NOTE =
+  "Each Adjust Peg transaction changes the fusion ratio by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
+
 export interface AdjustPegPanelProps {
   networkBlocked?: boolean;
   /** Show the panel and allow the transaction even while the reactor is healthy. Defaults to the URL flag `forceAdjustPeg=true`. */
   force?: boolean;
+  /** Show the unhealthy-state text while the reactor is healthy (implies `force`). Defaults to the URL flag `pretendUnhealthy=true`. */
+  pretendUnhealthy?: boolean;
   minerFee?: bigint;
   className?: string;
   pollMs?: number;
@@ -36,7 +44,8 @@ export interface AdjustPegPanelProps {
  * renders only the message within a Card container.
  *
  * With `force` (or the URL flag `forceAdjustPeg=true`) the panel also shows while the reactor is healthy,
- * and the button builds and submits the transaction anyway.
+ * and the button builds and submits the transaction anyway. With `pretendUnhealthy` (or `pretendUnhealthy=true`)
+ * it does the same, and its text reads as if the reactor were outside its healthy range.
  *
  * @param props - Presentation and polling configuration.
  * @returns Card component or null.
@@ -44,6 +53,7 @@ export interface AdjustPegPanelProps {
 export function AdjustPegPanel({
   networkBlocked,
   force: forceProp,
+  pretendUnhealthy: pretendUnhealthyProp,
   minerFee: minerFeeProp,
   className,
   pollMs,
@@ -52,8 +62,10 @@ export function AdjustPegPanel({
   now,
 }: AdjustPegPanelProps) {
   const { client, snapshot } = useGluon();
-  const forceFromUrl = useForceAdjustPeg();
-  const force = forceProp ?? forceFromUrl;
+  const { isInitialized } = useErgo();
+  const urlFlags = useAdjustPegUrlFlags();
+  const pretendUnhealthy = pretendUnhealthyProp ?? urlFlags.pretendUnhealthy;
+  const force = pretendUnhealthy || (forceProp ?? urlFlags.force);
   const { state, directionText, remainingSteps, message, run } = useAdjustPeg({
     networkBlocked,
     force,
@@ -62,7 +74,16 @@ export function AdjustPegPanel({
     sleep,
     now,
   });
-  const forcedWhileHealthy = force && snapshot?.healthy === true;
+  const healthy = snapshot?.healthy === true;
+  const pretending = pretendUnhealthy && healthy;
+  const forcedWhileHealthy = force && healthy && !pretendUnhealthy;
+  // While pretending, show the direction the forced step takes and at least one step.
+  const shownDirection: "lowered" | "raised" = pretending
+    ? snapshot !== undefined && snapshot.q > Q_BAND_MIDPOINT
+      ? "lowered"
+      : "raised"
+    : directionText;
+  const shownSteps = pretending ? Math.max(1, remainingSteps) : remainingSteps;
 
   const effectiveMinerFee = minerFeeProp ?? client?.minerFee;
 
@@ -89,27 +110,30 @@ export function AdjustPegPanel({
     );
   }
 
-  const stepsLabel = `${remainingSteps} ${remainingSteps === 1 ? "step" : "steps"} needed at the current price.`;
+  const stepsWord = shownSteps === 1 ? "step" : "steps";
+  const stepsLabel = `${shownSteps} ${stepsWord} needed at the current price.`;
   const costAbout =
     effectiveMinerFee !== undefined
-      ? ` About ${formatUnits(effectiveMinerFee * BigInt(remainingSteps), 9)} ERG for ${remainingSteps} ${remainingSteps === 1 ? "step" : "steps"}.`
+      ? ` About ${formatUnits(effectiveMinerFee * BigInt(shownSteps), 9)} ERG for ${shownSteps} ${stepsWord}.`
       : "";
 
   return (
     <Card className={cn("p-6 space-y-4", className)}>
-      <h3 className="text-lg font-semibold text-foreground">Adjust peg</h3>
+      <h3 className="text-lg font-semibold text-foreground">Adjust Peg</h3>
       {forcedWhileHealthy ? (
         <p className="text-sm text-muted-foreground" data-testid="adjust-peg-forced-note">
           The reactor is healthy, so no peg adjustment is needed. The <code>forceAdjustPeg</code> URL flag is set:
           the button builds and submits an Adjust Peg transaction anyway, which the contract is expected to reject.
+          {" "}{MULTI_STEP_NOTE}
         </p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
             The reactor is outside its healthy range. Anyone can bring it back by moving the peg factor 1 % per step.
           </p>
+          <p className="text-sm text-muted-foreground">{MULTI_STEP_NOTE}</p>
           <p className="text-sm text-foreground">
-            The peg factor will be {directionText}.
+            The peg factor will be {shownDirection}.
           </p>
           <p className="text-sm text-foreground">
             {stepsLabel}
@@ -135,8 +159,12 @@ export function AdjustPegPanel({
 
       <Button
         type="button"
-        disabled={state.disabled}
+        disabled={state.disabled || (state.action === "connect" && !isInitialized)}
         onClick={() => {
+          if (state.action === "connect") {
+            openWalletConnector();
+            return;
+          }
           void run();
         }}
         className="w-full"

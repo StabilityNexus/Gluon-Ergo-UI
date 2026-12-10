@@ -29,7 +29,7 @@ import {
 export type ForceAdjustPegClient = Pick<GluonClient, "deployment" | "uiFeeAddress">;
 
 /** Midpoint of the healthy fusion-ratio band [0.50, 0.98], scaled by 1e9. */
-const Q_BAND_MIDPOINT = 740_000_000n;
+export const Q_BAND_MIDPOINT = 740_000_000n;
 
 /**
  * Returns the reactor state after one Adjust Peg step. When the reactor is unhealthy this is the

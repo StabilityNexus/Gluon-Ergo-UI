@@ -65,7 +65,7 @@ export function TopNavbar() {
           <div className="flex flex-1 items-center justify-end gap-2">
             <ThemeToggle />
             {pathname?.startsWith("/reactor") || pathname?.startsWith("/test") || pathname?.startsWith("/swap") || pathname?.startsWith("/history") ? (
-              <WalletConnector />
+              <WalletConnector respondToOpenRequests />
             ) : null}
           </div>
         </div>

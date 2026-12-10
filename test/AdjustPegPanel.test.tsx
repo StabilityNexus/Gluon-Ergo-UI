@@ -172,7 +172,7 @@ describe("AdjustPegPanel Component Tests", () => {
     return result!;
   }
 
-  it("(1) healthy client (stepsToHealthy 0): the panel renders nothing (no 'Adjust peg' text)", async () => {
+  it("(1) healthy client (stepsToHealthy 0): the panel renders nothing (no 'Adjust Peg' text)", async () => {
     const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
     setupFakeWallet(client);
     const { container } = await renderAdjustPegPanel(client);
@@ -181,8 +181,8 @@ describe("AdjustPegPanel Component Tests", () => {
       fireEvent.click(screen.getByTestId("connect-button"));
     });
 
-    expect(screen.queryByText("Adjust peg")).toBeNull();
-    expect(container.innerHTML).not.toContain("Adjust peg");
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
+    expect(container.innerHTML).not.toContain("Adjust Peg");
   });
 
   it("(1b) healthy client with force: the panel shows the forced note and an enabled 'Adjust peg (forced)' button", async () => {
@@ -194,7 +194,7 @@ describe("AdjustPegPanel Component Tests", () => {
       fireEvent.click(screen.getByTestId("connect-button"));
     });
 
-    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Adjust Peg" })).toBeDefined();
     expect(screen.getByTestId("adjust-peg-forced-note").textContent).toContain("forceAdjustPeg");
     expect(screen.queryByText(/outside its healthy range/)).toBeNull();
     const button = screen.getByRole("button", { name: "Adjust peg (forced)" });
@@ -213,6 +213,39 @@ describe("AdjustPegPanel Component Tests", () => {
     expect(screen.queryByTestId("adjust-peg-forced-note")).toBeNull();
     expect(screen.getByText("The peg factor will be lowered.")).toBeDefined();
     expect(screen.getByRole("button", { name: "Adjust peg (step 1 of 2)" })).toBeDefined();
+  });
+
+  it("(1d) healthy client with pretendUnhealthy: unhealthy-state text, one step, and an enabled forced button", async () => {
+    // Healthy fake snapshot: q = 0.70, below the band midpoint, so the forced step raises the peg factor.
+    const client = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
+    setupFakeWallet(client);
+    await renderAdjustPegPanel(client, { pretendUnhealthy: true });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("connect-button"));
+    });
+
+    expect(screen.getByRole("heading", { name: "Adjust Peg" })).toBeDefined();
+    expect(screen.queryByTestId("adjust-peg-forced-note")).toBeNull();
+    expect(screen.getByText(/The reactor is outside its healthy range\./)).toBeDefined();
+    expect(screen.getByText("The peg factor will be raised.")).toBeDefined();
+    expect(screen.getByText("1 step needed at the current price.")).toBeDefined();
+    const button = screen.getByRole("button", { name: "Adjust peg (forced)" });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("(1e) the multi-step note appears in both the unhealthy and the forced-while-healthy text", async () => {
+    const note =
+      "Each Adjust Peg transaction changes the fusion ratio by 1%. Multiple transactions may be necessary to restore the reactor to a healthy state.";
+
+    const unhealthy = new ScriptedAdjustPegClient({ stepsToHealthy: 2, direction: "down" });
+    await renderAdjustPegPanel(unhealthy);
+    expect(screen.getByText(note)).toBeDefined();
+    cleanup();
+
+    const healthy = new ScriptedAdjustPegClient({ stepsToHealthy: 0, direction: "down" });
+    await renderAdjustPegPanel(healthy, { force: true });
+    expect(screen.getByTestId("adjust-peg-forced-note").textContent).toContain(note);
   });
 
   it("(2) unhealthy 'down' with 2 steps: shows 'lowered', '2 steps needed', cost line, button 'Adjust peg (step 1 of 2)'; 'up': shows 'raised'", async () => {
@@ -328,7 +361,7 @@ describe("AdjustPegPanel Component Tests", () => {
       fireEvent.click(adjustBtn);
     });
 
-    expect(screen.queryByText("Adjust peg")).toBeNull();
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
     expect(screen.queryByRole("button", { name: /Adjust peg/ })).toBeNull();
     expect(screen.getByText("The reactor is healthy again; no peg adjustment is needed.")).toBeDefined();
   });
@@ -354,7 +387,7 @@ describe("AdjustPegPanel Component Tests", () => {
     });
 
     // Form disappears and shows healthy message
-    expect(screen.queryByText("Adjust peg")).toBeNull();
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
     expect(
       screen.getByText("The reactor is healthy again; no peg adjustment is needed.")
     ).toBeDefined();
@@ -366,7 +399,7 @@ describe("AdjustPegPanel Component Tests", () => {
     });
 
     // Form reappears with step 1 of 2 (reset to step 1 of N, not step 2 of 3)
-    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Adjust Peg" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Adjust peg (step 1 of 2)" })).toBeDefined();
     expect(
       screen.queryByText("The reactor is healthy again; no peg adjustment is needed.")
@@ -400,7 +433,7 @@ describe("AdjustPegPanel Component Tests", () => {
       fireEvent.click(screen.getByTestId("refresh-button"));
     });
 
-    expect(screen.queryByText("Adjust peg")).toBeNull();
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
     expect(screen.queryByText("The reactor is healthy again; no peg adjustment is needed.")).toBeNull();
   });
 
@@ -456,15 +489,30 @@ describe("AdjustPegPanel Component Tests", () => {
     expect(builds).toHaveLength(0);
   });
 
-  it("(8) not connected: button label is 'Connect wallet (top bar)' and disabled", async () => {
+  it("(8) not connected: button label is 'Connect Wallet' and opens the wallet drawer without building", async () => {
     const client = new ScriptedAdjustPegClient({
       stepsToHealthy: 2,
       direction: "down",
     });
     await renderAdjustPegPanel(client);
 
-    const btn = screen.getByRole("button", { name: "Connect wallet (top bar)" });
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    const btn = screen.getByRole("button", { name: "Connect Wallet" });
+    expect((btn as HTMLButtonElement).disabled).toBe(false);
+
+    let opened = 0;
+    const onOpen = () => {
+      opened += 1;
+    };
+    window.addEventListener("gluon:open-wallet-connector", onOpen);
+    try {
+      await act(async () => {
+        fireEvent.click(btn);
+      });
+    } finally {
+      window.removeEventListener("gluon:open-wallet-connector", onOpen);
+    }
+    expect(opened).toBe(1);
+    expect(client.calls.filter((c) => c.method === "buildAdjustPeg")).toHaveLength(0);
   });
 
   it("(9) oracle stale (setOracleStale(true)): label 'Waiting for the next oracle update…', disabled", async () => {

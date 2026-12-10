@@ -126,8 +126,8 @@ describe("SwapPage Integration Tests", () => {
     expect(screen.queryByRole("img")).toBeNull();
 
     // AdjustPegPanel is NOT rendered
-    expect(screen.queryByText("Adjust peg")).toBeNull();
-    expect(container.innerHTML).not.toContain("Adjust peg");
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
+    expect(container.innerHTML).not.toContain("Adjust Peg");
 
     // ReactorSwap card is present
     expect(screen.getByRole("heading", { name: "Reactor" })).toBeDefined();
@@ -148,7 +148,7 @@ describe("SwapPage Integration Tests", () => {
     expect(screen.queryByRole("img")).toBeNull();
 
     // AdjustPegPanel is visible with heading and button
-    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Adjust Peg" })).toBeDefined();
     expect(screen.getByText("The peg factor will be lowered.")).toBeDefined();
     expect(screen.getByRole("button", { name: "Adjust peg (step 1 of 2)" })).toBeDefined();
   });

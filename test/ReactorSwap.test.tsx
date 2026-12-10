@@ -155,13 +155,24 @@ describe("ReactorSwap Component Tests", () => {
     return result!;
   }
 
-  it("(a) disconnected: button label is 'Connect wallet (top bar)' and disabled", async () => {
+  it("(a) disconnected: button label is 'Connect Wallet', enabled once wallets are detected, and opens the wallet drawer", async () => {
     const fakeClient = new FakeGluonClient("healthy");
     await renderReactorSwap(fakeClient);
 
-    const swapBtn = screen.getByRole("button", { name: "Connect wallet (top bar)" });
-    expect(swapBtn).toBeDefined();
-    expect((swapBtn as HTMLButtonElement).disabled).toBe(true);
+    const swapBtn = screen.getByRole("button", { name: "Connect Wallet" });
+    expect((swapBtn as HTMLButtonElement).disabled).toBe(false);
+
+    let opened = 0;
+    const onOpen = () => {
+      opened += 1;
+    };
+    window.addEventListener("gluon:open-wallet-connector", onOpen);
+    try {
+      fireEvent.click(swapBtn);
+    } finally {
+      window.removeEventListener("gluon:open-wallet-connector", onOpen);
+    }
+    expect(opened).toBe(1);
   });
 
   it("(b) every availability row via FakeGluonClient modes disables appropriate actions and shows banner", async () => {
@@ -466,7 +477,7 @@ describe("ReactorSwap Component Tests", () => {
     );
 
     const html = renderToString(Element);
-    expect(html).toContain("Connect wallet (top bar)");
+    expect(html).toContain("Connect Wallet");
     expect(html).toContain("Reactor");
 
     const container = document.createElement("div");

@@ -8,7 +8,7 @@ import type { ProtocolSnapshot } from "@stability-nexus/gluon-ergo-sdk";
 
 export type AdjustPegPhase = "idle" | "signing" | "waiting" | "timeout";
 
-export type AdjustPegAction = "adjust" | "recheck" | "none";
+export type AdjustPegAction = "adjust" | "recheck" | "connect" | "none";
 
 export interface AdjustPegStateInput {
   snapshot?: ProtocolSnapshot;
@@ -35,7 +35,7 @@ export interface AdjustPegState {
  * Computes visibility, button disabled status, label text, and action type for Adjust Peg.
  *
  * Precedence Order (when visible):
- * 1.  !connected || !walletReady: "Connect wallet (top bar)" (disabled, "none")
+ * 1.  !connected || !walletReady: "Connect Wallet" (enabled, "connect": opens the wallet connection drawer)
  * 1b. networkBlocked: "Wrong network" (disabled, "none")
  * 2.  phase === "signing": "Waiting for your wallet…" (disabled, "none")
  * 3.  phase === "waiting": "Waiting for the network…" (disabled, "none")
@@ -68,9 +68,9 @@ export function getAdjustPegState(input: AdjustPegStateInput): AdjustPegState {
   if (!input.connected || !input.walletReady) {
     return {
       visible: true,
-      disabled: true,
-      label: "Connect wallet (top bar)",
-      action: "none",
+      disabled: false,
+      label: "Connect Wallet",
+      action: "connect",
     };
   }
 

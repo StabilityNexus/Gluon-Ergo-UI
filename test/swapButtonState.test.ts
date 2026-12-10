@@ -69,19 +69,21 @@ function createBaseValidInput(overrides: Partial<SwapButtonStateInput> = {}): Sw
 }
 
 describe("swapButtonState 12-level precedence hierarchy", () => {
-  it("Row 1: not connected -> 'Connect wallet (top bar)' (disabled)", () => {
+  it("Row 1: not connected -> 'Connect Wallet' (enabled, opens the wallet drawer)", () => {
     const state = getSwapButtonState(createBaseValidInput({ connected: false }));
     expect(state).toEqual({
-      disabled: true,
-      label: "Connect wallet (top bar)",
+      disabled: false,
+      label: "Connect Wallet",
+      connectWallet: true,
     });
   });
 
-  it("Row 1: connected but not walletReady -> 'Connect wallet (top bar)' (disabled)", () => {
+  it("Row 1: connected but not walletReady -> 'Connect Wallet' (enabled, opens the wallet drawer)", () => {
     const state = getSwapButtonState(createBaseValidInput({ connected: true, walletReady: false }));
     expect(state).toEqual({
-      disabled: true,
-      label: "Connect wallet (top bar)",
+      disabled: false,
+      label: "Connect Wallet",
+      connectWallet: true,
     });
   });
 
@@ -312,15 +314,16 @@ describe("swapButtonState precedence collisions", () => {
     expect(state.disabled).toBe(true);
   });
 
-  it("Collision 2: in-progress + not connected -> Rule 1 wins: 'Connect wallet (top bar)'", () => {
+  it("Collision 2: in-progress + not connected -> Rule 1 wins: 'Connect Wallet'", () => {
     const state = getSwapButtonState(
       createBaseValidInput({
         connected: false,
         inProgress: true,
       })
     );
-    expect(state.label).toBe("Connect wallet (top bar)");
-    expect(state.disabled).toBe(true);
+    expect(state.label).toBe("Connect Wallet");
+    expect(state.disabled).toBe(false);
+    expect(state.connectWallet).toBe(true);
   });
 
   it("Collision 3: loading (!balancesReady) + quote error -> Rule 3 wins: 'Loading wallet…'", () => {
@@ -424,13 +427,14 @@ describe("swapButtonState networkBlocked gating (Row 1b)", () => {
     });
   });
 
-  it("Collision: !connected + networkBlocked -> Row 1 wins: 'Connect wallet (top bar)'", () => {
+  it("Collision: !connected + networkBlocked -> Row 1 wins: 'Connect Wallet'", () => {
     const state = getSwapButtonState(
       createBaseValidInput({ connected: false, networkBlocked: true })
     );
     expect(state).toEqual({
-      disabled: true,
-      label: "Connect wallet (top bar)",
+      disabled: false,
+      label: "Connect Wallet",
+      connectWallet: true,
     });
   });
 

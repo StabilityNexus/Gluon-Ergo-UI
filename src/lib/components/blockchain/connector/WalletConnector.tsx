@@ -8,9 +8,30 @@ import { useErgo } from "@/lib/providers/ErgoProvider";
 import { WalletIcon, LogOut, ArrowUpRight, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export function WalletConnector() {
+const OPEN_WALLET_CONNECTOR_EVENT = "gluon:open-wallet-connector";
+
+/** Opens the wallet connection drawer of the WalletConnector mounted with `respondToOpenRequests` (the top bar's). */
+export function openWalletConnector(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(OPEN_WALLET_CONNECTOR_EVENT));
+  }
+}
+
+export interface WalletConnectorProps {
+  /** Open this instance's drawer when openWalletConnector() is called. Set on one instance only. */
+  respondToOpenRequests?: boolean;
+}
+
+export function WalletConnector({ respondToOpenRequests = false }: WalletConnectorProps = {}) {
   const { walletList, isConnected, isInitialized, isRestoringConnection, connect, disconnect, getChangeAddress, getBalance, ergoWallet } = useErgo();
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!respondToOpenRequests) return;
+    const open = () => setIsOpen(true);
+    window.addEventListener(OPEN_WALLET_CONNECTOR_EVENT, open);
+    return () => window.removeEventListener(OPEN_WALLET_CONNECTOR_EVENT, open);
+  }, [respondToOpenRequests]);
   const [ergoAddress, setErgoAddress] = useState<string | null>(null);
   const [ergBalance, setErgoBalance] = useState<string | null>("0");
   const [connectingWallet, setConnectingWallet] = useState<string | null>(null);

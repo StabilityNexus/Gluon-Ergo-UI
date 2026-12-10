@@ -36,6 +36,8 @@ export interface SwapButtonState {
   disabled: boolean;
   label: string;
   inlineError?: string;
+  /** The button opens the wallet connection drawer instead of swapping. */
+  connectWallet?: boolean;
 }
 
 function isActionAvailable(availability: SwapAvailability, action: ActionType | null): boolean {
@@ -59,7 +61,7 @@ function isActionAvailable(availability: SwapAvailability, action: ActionType | 
 /**
  * Computes button label, disabled state, and inline validation errors based on 13-level precedence order:
  *
- * 1. !connected || !walletReady -> "Connect wallet (top bar)" (disabled)
+ * 1. !connected || !walletReady -> "Connect Wallet" (enabled, connectWallet: opens the wallet connection drawer)
  * 1b. networkBlocked -> "Wrong network" (disabled)
  * 2. availability flag for action is false -> banner code LOADING => "Loading reactor data…", else "Trading paused" (disabled)
  * 3. !balancesReady || !listenerReady -> "Loading wallet…" (disabled)
@@ -80,8 +82,9 @@ export function getSwapButtonState(input: SwapButtonStateInput): SwapButtonState
   // 1. Not connected or wallet not ready (restoring / not initialized)
   if (!input.connected || !input.walletReady) {
     return {
-      disabled: true,
-      label: "Connect wallet (top bar)",
+      disabled: false,
+      label: "Connect Wallet",
+      connectWallet: true,
     };
   }
 

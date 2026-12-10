@@ -129,7 +129,7 @@ Users can perform four core actions from `/swap/`:
 
 **Adjust Peg:** A reactor operates normally while its fusion ratio $q$ stays within the healthy band (`50%–98%`). If a large oracle price move pushes $q$ outside that range, protocol swaps pause and an **Adjust peg** card appears on `/swap/` and `/reactor/`. Its button builds an Adjust Peg transaction with the SDK, asks the connected wallet to sign it, and submits it; each transaction moves the peg factor by 1 %, and the card shows how many steps are needed at the current price.
 
-For testing, add `?forceAdjustPeg=true` to either page's URL. The card then shows while the reactor is healthy too, and the button builds and submits the transaction anyway (the contract is expected to reject it).
+For testing, add `?forceAdjustPeg=true` to either page's URL. The card then shows while the reactor is healthy too, and the button builds and submits the transaction anyway (the contract is expected to reject it). `?pretendUnhealthy=true` does the same, but the card's text reads as if the reactor were outside its healthy range, to preview that text.
 
 ---
 

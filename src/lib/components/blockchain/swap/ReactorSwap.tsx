@@ -50,6 +50,7 @@ import { SwapTokenCard, type PairBreakdownItem } from "./SwapTokenCard";
 import { SwapReceipt } from "./SwapReceipt";
 import { Card, CardHeader, CardContent } from "@/lib/components/ui/card";
 import { Button } from "@/lib/components/ui/button";
+import { openWalletConnector } from "@/lib/components/blockchain/connector/WalletConnector";
 
 export interface ReactorSwapProps {
   createListener?: (nodeService: NodeService) => TransactionListener;
@@ -580,8 +581,8 @@ export function ReactorSwap({
             {/* Swap Action Button */}
             <Button
               type="button"
-              onClick={handleSwapClick}
-              disabled={buttonState.disabled}
+              onClick={buttonState.connectWallet ? openWalletConnector : handleSwapClick}
+              disabled={buttonState.disabled || (buttonState.connectWallet === true && !isInitialized)}
               className="mt-4 h-12 w-full text-base font-semibold"
             >
               {buttonState.label}

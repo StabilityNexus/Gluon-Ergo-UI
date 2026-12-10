@@ -141,7 +141,7 @@ describe("ReactorDashboard Page Tests", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(screen.queryByText("Adjust peg")).toBeNull();
+    expect(screen.queryByText("Adjust Peg")).toBeNull();
     unmount();
 
     const unhealthy = new FakeGluonClient("above-range");
@@ -155,10 +155,10 @@ describe("ReactorDashboard Page Tests", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(screen.getByRole("heading", { name: "Adjust peg" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Adjust Peg" })).toBeDefined();
     expect(screen.getByText("The peg factor will be lowered.")).toBeDefined();
-    // Not connected: the button asks for the wallet
-    expect(screen.getByRole("button", { name: "Connect wallet (top bar)" })).toBeDefined();
+    // Not connected: the button opens the wallet connection drawer
+    expect(screen.getByRole("button", { name: "Connect Wallet" })).toBeDefined();
     // The dashboard itself is unchanged
     expect(screen.getByTestId("ratios-panel").querySelectorAll('[role="meter"]')).toHaveLength(2);
   });

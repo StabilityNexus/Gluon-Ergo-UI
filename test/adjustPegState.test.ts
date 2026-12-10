@@ -58,9 +58,9 @@ describe("adjustPegState pure precedence tests", () => {
     });
     expect(res1).toEqual({
       visible: true,
-      disabled: true,
-      label: "Connect wallet (top bar)",
-      action: "none",
+      disabled: false,
+      label: "Connect Wallet",
+      action: "connect",
     });
 
     const res2 = getAdjustPegState({
@@ -70,9 +70,9 @@ describe("adjustPegState pure precedence tests", () => {
     });
     expect(res2).toEqual({
       visible: true,
-      disabled: true,
-      label: "Connect wallet (top bar)",
-      action: "none",
+      disabled: false,
+      label: "Connect Wallet",
+      action: "connect",
     });
   });
 
@@ -255,7 +255,7 @@ describe("adjustPegState pure precedence tests", () => {
 
     it("still yields to wallet, network, phase, error, and stale-oracle rules", () => {
       const healthyForced = { ...baseInput, snapshot: baseHealthySnapshot, remainingSteps: 0, force: true };
-      expect(getAdjustPegState({ ...healthyForced, connected: false }).label).toBe("Connect wallet (top bar)");
+      expect(getAdjustPegState({ ...healthyForced, connected: false }).label).toBe("Connect Wallet");
       expect(getAdjustPegState({ ...healthyForced, networkBlocked: true }).label).toBe("Wrong network");
       expect(getAdjustPegState({ ...healthyForced, phase: "signing" }).label).toBe("Waiting for your wallet…");
       expect(getAdjustPegState({ ...healthyForced, status: "error" }).label).toBe("Waiting for the network…");
@@ -277,9 +277,9 @@ describe("adjustPegState pure precedence tests", () => {
         connected: false,
         networkBlocked: true,
       });
-      expect(res.label).toBe("Connect wallet (top bar)");
-      expect(res.disabled).toBe(true);
-      expect(res.action).toBe("none");
+      expect(res.label).toBe("Connect Wallet");
+      expect(res.disabled).toBe(false);
+      expect(res.action).toBe("connect");
     });
 
     it("networkBlocked beats signing phase", () => {
