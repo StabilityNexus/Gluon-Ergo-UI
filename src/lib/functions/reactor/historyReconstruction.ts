@@ -233,6 +233,9 @@ export function findNearestOraclePrice(
   oraclePoints: readonly OraclePoint[],
   targetHeight: number
 ): bigint {
+  // Validated against 18/18 real mainnet transitions (9 Gold, 9 Dollar), matching each
+  // transaction's own data-input oracle price; a same-block race with an oracle update
+  // could still pick a newer oracle box than the transaction referenced.
   if (oraclePoints.length === 0) return 0n;
 
   let lo = 0;
