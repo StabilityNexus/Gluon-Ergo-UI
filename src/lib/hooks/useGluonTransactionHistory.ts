@@ -14,6 +14,7 @@ import {
 } from "@/lib/functions/reactor/explorerHistory";
 import {
   buildHistoricalSnapshots,
+  combineIncompleteReasons,
   type ExplorerBox,
   type GluonBoxSnapshot,
   type OraclePoint,
@@ -28,6 +29,7 @@ export interface UseGluonTransactionHistoryResult {
   error: string | null;
   totalCount: number;
   incomplete: boolean;
+  incompleteReason: string | null;
   stale: boolean;
 }
 
@@ -41,6 +43,7 @@ interface CacheEntry {
   anchor?: HeaderAnchor;
   totalCount: number;
   incomplete?: boolean;
+  incompleteReason?: string | null;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -79,6 +82,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [incomplete, setIncomplete] = useState(false);
+  const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -91,10 +95,14 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
       if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
         if (!cancelled) {
+          const cachedIncomplete = Boolean(cached.incomplete);
           setSnapshots(cached.snapshots);
           setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
           setTotalCount(cached.totalCount);
-          setIncomplete(Boolean(cached.incomplete));
+          setIncomplete(cachedIncomplete);
+          setIncompleteReason(
+            cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+          );
           setStale(false);
           setLoading(false);
         }
@@ -102,10 +110,14 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
       }
 
       if (cached && !cancelled) {
+        const cachedIncomplete = Boolean(cached.incomplete);
         setSnapshots(cached.snapshots);
         setAnchor(cached.anchor ?? deriveFallbackAnchor(cached.snapshots));
         setTotalCount(cached.totalCount);
-        setIncomplete(Boolean(cached.incomplete));
+        setIncomplete(cachedIncomplete);
+        setIncompleteReason(
+          cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+        );
       }
 
       try {
@@ -128,6 +140,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           boxCount,
           lastGlobalIndex,
           incomplete: fetchIncomplete,
+          incompleteReason: fetchIncompleteReason,
           partialError,
         } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
@@ -139,12 +152,17 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
           anchor.timestamp
         );
         const isIncomplete = built.incomplete || fetchIncomplete;
+        const nextIncompleteReason = isIncomplete
+          ? (combineIncompleteReasons(built.incompleteReason ?? built.decodeError, fetchIncompleteReason) ??
+            "incomplete Explorer history")
+          : null;
 
         if (!cancelled) {
           setSnapshots(built.snapshots);
           setAnchor(anchor);
           setTotalCount(built.snapshots.length);
           setIncomplete(isIncomplete);
+          setIncompleteReason(nextIncompleteReason);
           setError(partialError ?? null);
           setStale(Boolean(partialError && (built.snapshots.length > 0 || (cached?.snapshots.length ?? 0) > 0)));
           setLoading(false);
@@ -162,6 +180,7 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
             anchor,
             totalCount: built.snapshots.length,
             incomplete: isIncomplete,
+            incompleteReason: nextIncompleteReason,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
@@ -183,5 +202,5 @@ export function useGluonTransactionHistory(): UseGluonTransactionHistoryResult {
     };
   }, [deployment]);
 
-  return { snapshots, anchor, loading, error, totalCount, incomplete, stale };
+  return { snapshots, anchor, loading, error, totalCount, incomplete, incompleteReason, stale };
 }

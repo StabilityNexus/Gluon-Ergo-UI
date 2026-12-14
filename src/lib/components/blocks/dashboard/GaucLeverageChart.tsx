@@ -21,7 +21,7 @@ import { useTheme } from "next-themes";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
 import { heightToTimestamp, type HeaderAnchor } from "@/lib/functions/reactor/explorerHistory";
-import type { GluonBoxSnapshot } from "@/lib/functions/reactor/historyReconstruction";
+import { formatPartialHistoryNotice, type GluonBoxSnapshot } from "@/lib/functions/reactor/historyReconstruction";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -87,7 +87,7 @@ export function buildLeverageChartData(
 export function GaucLeverageChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { snapshot, deployment } = useGluon();
-  const { snapshots, anchor, loading, error, incomplete, stale } = useGluonTransactionHistory();
+  const { snapshots, anchor, loading, error, incomplete, incompleteReason, stale } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -109,12 +109,12 @@ export function GaucLeverageChart() {
             </p>
           )}
           {incomplete && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-              Partial history shown{error ? ` (${error})` : ""}
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
+              {formatPartialHistoryNotice(incompleteReason, error)}
             </p>
           )}
           {!incomplete && chartData.length > 0 && (stale || error) && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
               Showing cached data — refresh failed{error ? `: ${error}` : ""}
             </p>
           )}

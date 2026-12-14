@@ -23,6 +23,7 @@ import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
 import { useGluonTransactionHistory } from "@/lib/hooks/useGluonTransactionHistory";
 import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
+import { combineIncompleteReasons, formatPartialHistoryNotice } from "@/lib/functions/reactor/historyReconstruction";
 
 type TimeRange = "30D" | "90D" | "ALL";
 
@@ -46,6 +47,7 @@ export function GaucYieldChart() {
     loading: feesLoading,
     error: feesError,
     incomplete: feesIncomplete,
+    incompleteReason: feesIncompleteReason,
     stale: feesStale,
   } = useGluonFeeBreakdown();
   const {
@@ -53,6 +55,7 @@ export function GaucYieldChart() {
     loading: historyLoading,
     error: historyError,
     incomplete: historyIncomplete,
+    incompleteReason: historyIncompleteReason,
     stale: historyStale,
   } = useGluonTransactionHistory();
   const { resolvedTheme } = useTheme();
@@ -61,6 +64,7 @@ export function GaucYieldChart() {
   const loading = feesLoading || historyLoading;
   const error = feesError ?? historyError;
   const incomplete = feesIncomplete || historyIncomplete;
+  const incompleteReason = combineIncompleteReasons(feesIncompleteReason, historyIncompleteReason) ?? null;
   const stale = feesStale || historyStale;
 
   const protonName = deployment.tokens.proton.name;
@@ -106,12 +110,12 @@ export function GaucYieldChart() {
               Cumulative reconstructed fee yield relative to average reserve
             </p>
             {incomplete && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                Partial history shown{error ? ` (${error})` : ""}
+              <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
+                {formatPartialHistoryNotice(incompleteReason, error)}
               </p>
             )}
             {!incomplete && chartData.length > 0 && (stale || error) && (
-              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
                 Showing cached data — refresh failed{error ? `: ${error}` : ""}
               </p>
             )}

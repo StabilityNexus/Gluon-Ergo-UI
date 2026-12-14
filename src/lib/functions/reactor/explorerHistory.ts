@@ -10,6 +10,8 @@ import {
   getExplorerBoxHeight,
   heightToTimestamp,
   orderAndCheckContinuity,
+  selectReactorBoxes,
+  sortExplorerBoxes,
   type ExplorerBox,
   type HeaderAnchor,
   type OraclePoint,
@@ -203,9 +205,49 @@ export async function fetchAllBoxesByToken(
   return result.boxes;
 }
 
+const ORACLE_FETCH_CONCURRENCY = 4;
+
+interface DecodedOraclePage {
+  items: ExplorerBox[];
+  total?: number;
+  oldestHeight: number;
+  newestHeight: number;
+}
+
+function collectOraclePagePoints(
+  items: readonly ExplorerBox[],
+  minHeight: number,
+  byHeight: Map<number, OraclePoint>
+): { passedMinHeight: boolean; oldestHeight: number; newestHeight: number } {
+  let passedMinHeight = false;
+  let oldestHeight = Infinity;
+  let newestHeight = -Infinity;
+
+  for (const box of items) {
+    const h = getExplorerBoxHeight(box);
+    if (h < oldestHeight) oldestHeight = h;
+    if (h > newestHeight) newestHeight = h;
+    if (h < minHeight) {
+      passedMinHeight = true;
+      continue;
+    }
+    const pt = decodeExplorerOraclePoint(box);
+    if (pt && !byHeight.has(pt.height)) {
+      byHeight.set(pt.height, pt);
+    }
+  }
+
+  return { passedMinHeight, oldestHeight, newestHeight };
+}
+
 /**
  * Fetches all oracle-pool boxes with settlementHeight >= minHeight,
  * paging from newest to oldest until minHeight is passed.
+ *
+ * Ergo Explorer's `/boxes/byTokenId/{id}` endpoint ignores `sortDirection=desc`
+ * and always returns boxes in ascending order (oldest first). When `total > PAGE_SIZE`
+ * and items arrive ascending, this jumps to the tail (`total - PAGE_SIZE`) and pages
+ * backwards so recent oracle prices are retrieved without scanning historical genesis pages.
  */
 export async function fetchOraclePointsSince(
   explorerApiUrl: string,
@@ -216,32 +258,73 @@ export async function fetchOraclePointsSince(
 ): Promise<{ points: OraclePoint[]; complete: boolean; error?: string }> {
   const base = explorerApiUrl.replace(/\/+$/, "");
   const byHeight = new Map<number, OraclePoint>();
-  let offset = 0;
+
+  async function fetchOraclePage(offset: number, limit: number = PAGE_SIZE): Promise<DecodedOraclePage> {
+    const url = `${base}/boxes/byTokenId/${oraclePoolNft}?limit=${limit}&offset=${offset}&sortDirection=desc`;
+    const res = await fetchWithRetry(url, fetchFn, retryOpts);
+    const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
+    const items = data.items ?? [];
+    let oldestHeight = Infinity;
+    let newestHeight = -Infinity;
+    for (const box of items) {
+      const h = getExplorerBoxHeight(box);
+      if (h < oldestHeight) oldestHeight = h;
+      if (h > newestHeight) newestHeight = h;
+    }
+    return { items, total: data.total, oldestHeight, newestHeight };
+  }
 
   try {
-    while (true) {
-      const url = `${base}/boxes/byTokenId/${oraclePoolNft}?limit=${PAGE_SIZE}&offset=${offset}&sortDirection=desc`;
-      const res = await fetchWithRetry(url, fetchFn, retryOpts);
+    const first = await fetchOraclePage(0, PAGE_SIZE);
+    if (first.items.length === 0) {
+      return { points: [], complete: true };
+    }
 
-      const data = parseExplorerJson<ExplorerBoxesResponse>(await res.text());
-      const items = data.items ?? [];
-      if (items.length === 0) break;
+    const firstScan = collectOraclePagePoints(first.items, minHeight, byHeight);
+    const isDescending =
+      first.items.length >= 2 &&
+      getExplorerBoxHeight(first.items[0]) > getExplorerBoxHeight(first.items[first.items.length - 1]);
 
-      let passedMinHeight = false;
-      for (const box of items) {
-        const h = getExplorerBoxHeight(box);
-        if (h < minHeight) {
-          passedMinHeight = true;
-          continue;
+    if (typeof first.total === "number" && first.total > PAGE_SIZE && !isDescending) {
+      // Ascending Explorer response with known total: walk backwards from the tail down to offset PAGE_SIZE
+      // (since offsets 0..PAGE_SIZE-1 were already scanned in `first`).
+      let cursorEnd = first.total;
+      let done = false;
+
+      while (!done && cursorEnd > PAGE_SIZE) {
+        const batchRanges: Array<{ offset: number; limit: number }> = [];
+        for (let b = 0; b < ORACLE_FETCH_CONCURRENCY && cursorEnd > PAGE_SIZE; b++) {
+          const nextOffset = Math.max(PAGE_SIZE, cursorEnd - PAGE_SIZE);
+          const limit = cursorEnd - nextOffset;
+          batchRanges.push({ offset: nextOffset, limit });
+          cursorEnd = nextOffset;
         }
-        const pt = decodeExplorerOraclePoint(box);
-        if (pt && !byHeight.has(pt.height)) {
-          byHeight.set(pt.height, pt);
+
+        const pages = await Promise.all(batchRanges.map((r) => fetchOraclePage(r.offset, r.limit)));
+        for (const page of pages) {
+          if (page.items.length === 0) {
+            done = true;
+            continue;
+          }
+          collectOraclePagePoints(page.items, minHeight, byHeight);
+          if (page.oldestHeight < minHeight) {
+            done = true;
+          }
         }
       }
+    } else if (isDescending || typeof first.total !== "number") {
+      // Descending API or mock without `total`: page forward from offset 0 as before.
+      let passedMinHeight = firstScan.passedMinHeight;
+      let offset = PAGE_SIZE;
 
-      if (passedMinHeight || items.length < PAGE_SIZE) break;
-      offset += PAGE_SIZE;
+      while (!passedMinHeight && first.items.length === PAGE_SIZE) {
+        const page = await fetchOraclePage(offset, PAGE_SIZE);
+        if (page.items.length === 0) break;
+        const scan = collectOraclePagePoints(page.items, minHeight, byHeight);
+        passedMinHeight = scan.passedMinHeight;
+        if (passedMinHeight || page.items.length < PAGE_SIZE) break;
+        offset += PAGE_SIZE;
+      }
     }
 
     return {
@@ -331,6 +414,7 @@ export interface DeploymentHistoryInputs {
   boxCount: number;
   lastGlobalIndex: number;
   incomplete: boolean;
+  incompleteReason?: string;
   partialError?: string;
 }
 
@@ -401,7 +485,11 @@ async function runFetchDeploymentHistoryInputs(
     ? mergeReactorBoxes(overlapPrefix, activeBoxFetch.boxes, prefixLastGlobalIndex)
     : activeBoxFetch.boxes;
 
-  if (hasCache && overlapStart > 0 && orderAndCheckContinuity(reactorBoxes).incomplete) {
+  if (
+    hasCache &&
+    overlapStart > 0 &&
+    orderAndCheckContinuity(selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment)).incomplete
+  ) {
     activeBoxFetch = await fetchAllBoxesByTokenPaginated(
       explorerApiUrl,
       deployment.tokens.nft.id,
@@ -412,13 +500,14 @@ async function runFetchDeploymentHistoryInputs(
     reactorBoxes = activeBoxFetch.boxes;
   }
 
+  const keptReactorBoxes = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
   const minOracleHeight =
     cached && cached.oraclePoints.length > 0
       ? Math.max(0, cached.oraclePoints[cached.oraclePoints.length - 1].height - ORACLE_LOOKBACK_BLOCKS)
       : Math.max(
           0,
-          (reactorBoxes.length > 0
-            ? Math.min(...reactorBoxes.map((b) => getExplorerBoxHeight(b)))
+          (keptReactorBoxes.length > 0
+            ? Math.min(...keptReactorBoxes.map((b) => getExplorerBoxHeight(b)))
             : header.height) - ORACLE_LOOKBACK_BLOCKS
         );
 
@@ -442,6 +531,19 @@ async function runFetchDeploymentHistoryInputs(
     timestamp: header.timestamp,
   };
 
+  const fetchIncomplete = activeBoxFetch.incomplete || !oracleFetch.complete;
+  const incompleteReasons: string[] = [];
+  if (activeBoxFetch.incomplete) {
+    incompleteReasons.push(
+      activeBoxFetch.error ? `Explorer pages failed (${activeBoxFetch.error})` : "Explorer pages failed"
+    );
+  }
+  if (!oracleFetch.complete) {
+    incompleteReasons.push(
+      oracleFetch.error ? `oracle prices incomplete (${oracleFetch.error})` : "oracle prices incomplete"
+    );
+  }
+
   return {
     reactorBoxes,
     oraclePoints,
@@ -450,7 +552,8 @@ async function runFetchDeploymentHistoryInputs(
     latestTimestamp: anchor.timestamp,
     boxCount: reactorBoxes.length,
     lastGlobalIndex: computeLastGlobalIndex(reactorBoxes),
-    incomplete: activeBoxFetch.incomplete || !oracleFetch.complete,
+    incomplete: fetchIncomplete,
+    incompleteReason: fetchIncomplete ? incompleteReasons.join("; ") : undefined,
     partialError: activeBoxFetch.error ?? oracleFetch.error,
   };
 }

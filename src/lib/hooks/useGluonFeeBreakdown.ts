@@ -10,6 +10,7 @@ import { env } from "@/config/env";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { fetchDeploymentHistoryInputs } from "@/lib/functions/reactor/explorerHistory";
 import {
+  combineIncompleteReasons,
   reconstructHistoryAndFees,
   type CumulativeFeePoint,
   type ExplorerBox,
@@ -27,6 +28,7 @@ export interface UseGluonFeeBreakdownResult {
   loading: boolean;
   error: string | null;
   incomplete: boolean;
+  incompleteReason: string | null;
   stale: boolean;
 }
 
@@ -40,6 +42,7 @@ interface CacheEntry {
   transitions: TransitionFee[];
   markers: ProtocolEventMarker[];
   incomplete?: boolean;
+  incompleteReason?: string | null;
   boxCount?: number;
   lastGlobalIndex?: number;
   reactorBoxes?: ExplorerBox[];
@@ -72,6 +75,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [incomplete, setIncomplete] = useState(false);
+  const [incompleteReason, setIncompleteReason] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -84,10 +88,14 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
       const cached = typeof window !== "undefined" ? readCache(cacheKey) : null;
       if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
         if (!cancelled) {
+          const cachedIncomplete = Boolean(cached.incomplete);
           setPoints(cached.points);
           setTransitions(cached.transitions);
           setMarkers(cached.markers);
-          setIncomplete(Boolean(cached.incomplete));
+          setIncomplete(cachedIncomplete);
+          setIncompleteReason(
+            cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+          );
           setStale(false);
           setLoading(false);
         }
@@ -95,10 +103,14 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
       }
 
       if (cached && !cancelled) {
+        const cachedIncomplete = Boolean(cached.incomplete);
         setPoints(cached.points);
         setTransitions(cached.transitions);
         setMarkers(cached.markers);
-        setIncomplete(Boolean(cached.incomplete));
+        setIncomplete(cachedIncomplete);
+        setIncompleteReason(
+          cachedIncomplete ? (cached.incompleteReason?.trim() || "incomplete Explorer history") : null
+        );
       }
 
       try {
@@ -121,6 +133,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           boxCount,
           lastGlobalIndex,
           incomplete: fetchIncomplete,
+          incompleteReason: fetchIncompleteReason,
           partialError,
         } = await fetchDeploymentHistoryInputs(env.explorerApiUrl, deployment, fetch, incrementalSeed);
 
@@ -132,12 +145,17 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
           anchor.timestamp
         );
         const isIncomplete = result.incomplete || fetchIncomplete;
+        const nextIncompleteReason = isIncomplete
+          ? (combineIncompleteReasons(result.incompleteReason ?? result.decodeError, fetchIncompleteReason) ??
+            "incomplete Explorer history")
+          : null;
 
         if (!cancelled) {
           setPoints(result.points);
           setTransitions(result.transitions);
           setMarkers(result.markers);
           setIncomplete(isIncomplete);
+          setIncompleteReason(nextIncompleteReason);
           setError(partialError ?? null);
           setStale(Boolean(partialError && (result.points.length > 0 || (cached?.points.length ?? 0) > 0)));
           setLoading(false);
@@ -153,6 +171,7 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
             fetchedAt: Date.now(),
             ...result,
             incomplete: isIncomplete,
+            incompleteReason: nextIncompleteReason,
             boxCount,
             lastGlobalIndex,
             reactorBoxes,
@@ -174,5 +193,5 @@ export function useGluonFeeBreakdown(): UseGluonFeeBreakdownResult {
     };
   }, [deployment]);
 
-  return { points, transitions, markers, loading, error, incomplete, stale };
+  return { points, transitions, markers, loading, error, incomplete, incompleteReason, stale };
 }

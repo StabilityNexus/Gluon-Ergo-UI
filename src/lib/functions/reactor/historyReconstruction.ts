@@ -141,6 +141,12 @@ export function adaptExplorerBox(box: ExplorerBox): Box<Amount> {
     }
   }
 
+  const rawAssets = box.assets ?? [];
+  const allHaveIndex = rawAssets.every((a) => typeof a.index === "number" && Number.isFinite(a.index));
+  const orderedAssets = allHaveIndex
+    ? [...rawAssets].sort((a, b) => (a.index as number) - (b.index as number))
+    : rawAssets;
+
   return {
     boxId: box.boxId,
     transactionId: box.transactionId,
@@ -148,7 +154,7 @@ export function adaptExplorerBox(box: ExplorerBox): Box<Amount> {
     value: BigInt(box.value),
     ergoTree: box.ergoTree ?? "",
     index: box.index ?? 0,
-    assets: (box.assets ?? []).map((a) => ({
+    assets: orderedAssets.map((a) => ({
       tokenId: a.tokenId,
       amount: BigInt(a.amount),
     })),
@@ -160,6 +166,39 @@ export function getExplorerBoxHeight(box: Pick<ExplorerBox, "creationHeight" | "
   return box.settlementHeight ?? box.creationHeight;
 }
 
+export type DecodeReactorBoxResult =
+  | { ok: true; decoded: DecodedReactorBox }
+  | { ok: false; boxId: string; error: string };
+
+/**
+ * Decodes an Explorer reactor box using the SDK's readReactor(box, deployment),
+ * returning either the decoded box or the underlying error reason.
+ */
+export function decodeExplorerReactorBoxResult(
+  box: ExplorerBox,
+  deployment: GluonDeployment
+): DecodeReactorBoxResult {
+  try {
+    const adapted = adaptExplorerBox(box);
+    const { state } = readReactor(adapted, deployment);
+    return {
+      ok: true,
+      decoded: {
+        boxId: box.boxId,
+        txId: box.transactionId,
+        height: getExplorerBoxHeight(box),
+        state,
+      },
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      boxId: box.boxId,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /**
  * Decodes an Explorer reactor box using the SDK's readReactor(box, deployment).
  * Returns null if the box lacks required registers or fails v3 decoding.
@@ -168,18 +207,8 @@ export function decodeExplorerReactorBox(
   box: ExplorerBox,
   deployment: GluonDeployment
 ): DecodedReactorBox | null {
-  try {
-    const adapted = adaptExplorerBox(box);
-    const { state } = readReactor(adapted, deployment);
-    return {
-      boxId: box.boxId,
-      txId: box.transactionId,
-      height: getExplorerBoxHeight(box),
-      state,
-    };
-  } catch {
-    return null;
-  }
+  const res = decodeExplorerReactorBoxResult(box, deployment);
+  return res.ok ? res.decoded : null;
 }
 
 /**
@@ -204,6 +233,9 @@ export function findNearestOraclePrice(
   oraclePoints: readonly OraclePoint[],
   targetHeight: number
 ): bigint {
+  // Validated against 18/18 real mainnet transitions (9 Gold, 9 Dollar), matching each
+  // transaction's own data-input oracle price; a same-block race with an oracle update
+  // could still pick a newer oracle box than the transaction referenced.
   if (oraclePoints.length === 0) return 0n;
 
   let lo = 0;
@@ -246,6 +278,38 @@ export function heightToTimestamp(anchor: HeaderAnchor, height: number): number 
   return approximateTimestamp(height, anchor.height, anchor.timestamp);
 }
 
+export function sortExplorerBoxes(boxes: readonly ExplorerBox[]): ExplorerBox[] {
+  return [...boxes].sort((a, b) => {
+    if (a.globalIndex !== undefined && b.globalIndex !== undefined) {
+      return a.globalIndex - b.globalIndex;
+    }
+    return getExplorerBoxHeight(a) - getExplorerBoxHeight(b);
+  });
+}
+
+function isReactorBox(box: ExplorerBox, deployment: GluonDeployment): boolean {
+  if (box.ergoTree) {
+    return box.ergoTree.toLowerCase() === deployment.ergoTree.toLowerCase();
+  }
+  if (box.address) {
+    return box.address === deployment.address;
+  }
+  return false;
+}
+
+/**
+ * Drops leading pre-genesis boxes (such as the NFT mint P2PK box) whose ergoTree/address
+ * does not match the deployment's reactor contract, preserving order from the first reactor box onward.
+ */
+export function selectReactorBoxes(
+  boxes: readonly ExplorerBox[],
+  deployment: GluonDeployment
+): ExplorerBox[] {
+  const firstReactorIdx = boxes.findIndex((b) => isReactorBox(b, deployment));
+  if (firstReactorIdx === -1) return [];
+  return boxes.slice(firstReactorIdx);
+}
+
 /**
  * Sorts Explorer boxes by globalIndex (falling back to settlementHeight/creationHeight)
  * and verifies that each box N+1's creating transactionId equals box N's spentTransactionId.
@@ -255,27 +319,33 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
   continuous: ExplorerBox[];
   incomplete: boolean;
   reason?: "gap" | "missing-successor";
+  incompleteReason?: string;
 } {
   if (boxes.length === 0) return { continuous: [], incomplete: false };
 
-  const sorted = [...boxes].sort((a, b) => {
-    if (a.globalIndex !== undefined && b.globalIndex !== undefined) {
-      return a.globalIndex - b.globalIndex;
-    }
-    return getExplorerBoxHeight(a) - getExplorerBoxHeight(b);
-  });
+  const sorted = sortExplorerBoxes(boxes);
 
   for (let i = 0; i < sorted.length - 1; i++) {
     const prev = sorted[i];
     const next = sorted[i + 1];
     if (prev.spentTransactionId && next.transactionId !== prev.spentTransactionId) {
-      return { continuous: sorted.slice(0, i + 1), incomplete: true, reason: "gap" };
+      return {
+        continuous: sorted.slice(0, i + 1),
+        incomplete: true,
+        reason: "gap",
+        incompleteReason: `continuity gap at box ${shortenBoxId(prev.boxId)}`,
+      };
     }
   }
 
   const last = sorted[sorted.length - 1];
   if (last.spentTransactionId) {
-    return { continuous: sorted, incomplete: true, reason: "missing-successor" };
+    return {
+      continuous: sorted,
+      incomplete: true,
+      reason: "missing-successor",
+      incompleteReason: `missing successor for box ${shortenBoxId(last.boxId)}`,
+    };
   }
 
   return { continuous: sorted, incomplete: false };
@@ -285,25 +355,99 @@ export function orderAndCheckContinuity(boxes: readonly ExplorerBox[]): {
  * Builds historical GluonBoxSnapshot entries from decoded reactor boxes and oracle points.
  * Each box is priced using its own R9 pegFactor and the latest oracle box at or before its height.
  */
+const MAX_DECODE_ERROR_LENGTH = 160;
+const warnedDecodeErrors = new Set<string>();
+
+function shortenBoxId(boxId: string): string {
+  return boxId.length > 16 ? `${boxId.slice(0, 8)}…${boxId.slice(-6)}` : boxId;
+}
+
+/**
+ * Formats a concise, UI-safe decode error (<= 160 chars) with a shortened box ID,
+ * logging the full error once via console.warn for debugging.
+ */
+export function formatDecodeError(boxId: string, error: string): string {
+  const warnKey = `${boxId}:${error}`;
+  if (!warnedDecodeErrors.has(warnKey)) {
+    warnedDecodeErrors.add(warnKey);
+    console.warn(`[historyReconstruction] Failed to decode box ${boxId}: ${error}`);
+  }
+
+  const prefix = `Failed to decode box ${shortenBoxId(boxId)}: `;
+  const maxMsgLen = Math.max(16, MAX_DECODE_ERROR_LENGTH - prefix.length);
+  const shortMsg =
+    error.length > maxMsgLen ? `${error.slice(0, maxMsgLen - 1)}…` : error;
+  return `${prefix}${shortMsg}`;
+}
+
+export function combineIncompleteReasons(
+  ...reasons: Array<string | undefined | null>
+): string | undefined {
+  const unique: string[] = [];
+  for (const r of reasons) {
+    const trimmed = r?.trim();
+    if (trimmed && !unique.includes(trimmed)) {
+      unique.push(trimmed);
+    }
+  }
+  return unique.length > 0 ? unique.join("; ") : undefined;
+}
+
+/**
+ * Formats the chart partial-history notice, guaranteeing a non-empty parenthesized reason.
+ */
+export function formatPartialHistoryNotice(
+  incompleteReason?: string | null,
+  error?: string | null
+): string {
+  const detail = incompleteReason?.trim() || error?.trim() || "incomplete Explorer history";
+  return `Partial history shown (${detail})`;
+}
+
+function buildIncompleteReason(
+  continuityReason: string | undefined,
+  decodeError: string | undefined,
+  droppedCount: number,
+  missingOracleCount: number,
+  isIncomplete: boolean
+): string | undefined {
+  if (!isIncomplete) return undefined;
+  const parts: string[] = [];
+  if (continuityReason) parts.push(continuityReason);
+  if (decodeError) parts.push(decodeError);
+  if (droppedCount > 0) {
+    parts.push(`${droppedCount} ${droppedCount === 1 ? "box" : "boxes"} dropped`);
+  }
+  if (missingOracleCount > 0) {
+    parts.push(`oracle prices missing for ${missingOracleCount} ${missingOracleCount === 1 ? "box" : "boxes"}`);
+  }
+  return parts.length > 0 ? parts.join("; ") : "incomplete Explorer history";
+}
+
 export function buildHistoricalSnapshots(
   reactorBoxes: readonly ExplorerBox[],
   oraclePoints: readonly OraclePoint[],
   deployment: GluonDeployment,
   latestHeight: number,
   latestTimestampMs: number
-): { snapshots: GluonBoxSnapshot[]; incomplete: boolean } {
-  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
+): { snapshots: GluonBoxSnapshot[]; incomplete: boolean; decodeError?: string; incompleteReason?: string } {
+  const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
+  const { continuous, incomplete, incompleteReason: continuityReason } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const anchor: HeaderAnchor = { height: latestHeight, timestamp: latestTimestampMs };
   const snapshots: GluonBoxSnapshot[] = [];
   let hasUndecodable = false;
+  let decodeError: string | undefined;
+  let missingOracleCount = 0;
 
   for (const rawBox of continuous) {
-    const decoded = decodeExplorerReactorBox(rawBox, deployment);
-    if (!decoded) {
+    const res = decodeExplorerReactorBoxResult(rawBox, deployment);
+    if (!res.ok) {
       hasUndecodable = true;
+      decodeError = formatDecodeError(res.boxId, res.error);
       break;
     }
+    const decoded = res.decoded;
 
     const oracleNano = findNearestOraclePrice(sortedOracle, decoded.height);
     let reserveRatioPct: number | null = null;
@@ -316,6 +460,8 @@ export function buildHistoricalSnapshots(
       }
       const lev = math.protonLeverage(snap.q);
       protonLeverage = lev !== undefined && Number.isFinite(lev) ? lev : null;
+    } else {
+      missingOracleCount++;
     }
 
     snapshots.push({
@@ -336,7 +482,17 @@ export function buildHistoricalSnapshots(
     });
   }
 
-  return { snapshots, incomplete: incomplete || hasUndecodable };
+  const isIncomplete = incomplete || hasUndecodable || missingOracleCount > 0;
+  const droppedCount = incomplete || hasUndecodable ? Math.max(0, filtered.length - snapshots.length) : 0;
+  const incompleteReason = buildIncompleteReason(
+    continuityReason,
+    decodeError,
+    droppedCount,
+    missingOracleCount,
+    isIncomplete
+  );
+
+  return { snapshots, incomplete: isIncomplete, decodeError, incompleteReason };
 }
 
 /**
@@ -541,19 +697,24 @@ export function reconstructHistoryAndFees(
   points: CumulativeFeePoint[];
   markers: ProtocolEventMarker[];
   incomplete: boolean;
+  decodeError?: string;
+  incompleteReason?: string;
 } {
-  const { continuous, incomplete } = orderAndCheckContinuity(reactorBoxes);
+  const filtered = selectReactorBoxes(sortExplorerBoxes(reactorBoxes), deployment);
+  const { continuous, incomplete, incompleteReason: continuityReason } = orderAndCheckContinuity(filtered);
   const sortedOracle = [...oraclePoints].sort((a, b) => a.height - b.height);
   const decodedBoxes: DecodedReactorBox[] = [];
   let hasUndecodable = false;
+  let decodeError: string | undefined;
 
   for (const rawBox of continuous) {
-    const decoded = decodeExplorerReactorBox(rawBox, deployment);
-    if (!decoded) {
+    const res = decodeExplorerReactorBoxResult(rawBox, deployment);
+    if (!res.ok) {
       hasUndecodable = true;
+      decodeError = formatDecodeError(res.boxId, res.error);
       break;
     }
-    decodedBoxes.push(decoded);
+    decodedBoxes.push(res.decoded);
   }
 
   const transitions: TransitionFee[] = [];
@@ -615,5 +776,9 @@ export function reconstructHistoryAndFees(
     });
   }
 
-  return { transitions, points, markers, incomplete: incomplete || hasUndecodable };
+  const isIncomplete = incomplete || hasUndecodable;
+  const droppedCount = isIncomplete ? Math.max(0, filtered.length - decodedBoxes.length) : 0;
+  const incompleteReason = buildIncompleteReason(continuityReason, decodeError, droppedCount, 0, isIncomplete);
+
+  return { transitions, points, markers, incomplete: isIncomplete, decodeError, incompleteReason };
 }

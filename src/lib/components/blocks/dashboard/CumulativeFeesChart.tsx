@@ -24,6 +24,7 @@ import { Loader2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useGluonFeeBreakdown } from "@/lib/hooks/useGluonFeeBreakdown";
+import { formatPartialHistoryNotice } from "@/lib/functions/reactor/historyReconstruction";
 import { formatVolumeTick } from "@/lib/functions/reactor/dashboard";
 
 type TimeRange = "30D" | "90D" | "ALL";
@@ -37,7 +38,7 @@ const RANGE_MS: Record<TimeRange, number> = {
 export function CumulativeFeesChart() {
   const [range, setRange] = useState<TimeRange>("ALL");
   const { deployment } = useGluon();
-  const { points, markers, loading, error, incomplete, stale } = useGluonFeeBreakdown();
+  const { points, markers, loading, error, incomplete, incompleteReason, stale } = useGluonFeeBreakdown();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -65,12 +66,12 @@ export function CumulativeFeesChart() {
             </p>
           )}
           {incomplete && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-              Partial history shown{error ? ` (${error})` : ""}
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
+              {formatPartialHistoryNotice(incompleteReason, error)}
             </p>
           )}
           {!incomplete && chartData.length > 0 && (stale || error) && (
-            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 break-words text-xs text-amber-600 dark:text-amber-400">
               Showing cached data — refresh failed{error ? `: ${error}` : ""}
             </p>
           )}

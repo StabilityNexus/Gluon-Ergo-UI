@@ -26,10 +26,14 @@ import {
   classifyTransition,
   decodeExplorerOraclePoint,
   decodeExplorerReactorBox,
+  decodeExplorerReactorBoxResult,
   findNearestOraclePrice,
+  formatDecodeError,
+  formatPartialHistoryNotice,
   orderAndCheckContinuity,
   reconstructHistoryAndFees,
   reconstructTransitionFee,
+  selectReactorBoxes,
   type ExplorerBox,
 } from "@/lib/functions/reactor/historyReconstruction";
 import { syntheticGoldDeployment } from "./setup";
@@ -152,6 +156,46 @@ describe("B5 historyReconstruction", () => {
     const parsedBox = parseExplorerJson<ExplorerBox>(rawJson);
     const roundTripped = readReactor(adaptExplorerBox(parsedBox), syntheticGoldDeployment);
     expect(roundTripped.state.neutrons).toBe(hugeAmount);
+  });
+
+  it("sorts Explorer assets by index ascending so shuffled asset arrays decode to the same state", () => {
+    const s0 = makeInitialState();
+    const baseBox = makeSyntheticExplorerReactorBox(s0, 1_200_005, "tx-0", "box-0", 10);
+    const indexedAssets = baseBox.assets.map((a, idx) => ({ ...a, index: idx }));
+
+    const orders = [
+      [0, 1, 2],
+      [1, 2, 0], // real Explorer order: neutron (1), proton (2), NFT (0)
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+
+    for (const order of orders) {
+      const shuffled: ExplorerBox = {
+        ...baseBox,
+        assets: order.map((idx) => indexedAssets[idx]),
+      };
+      const decoded = decodeExplorerReactorBox(shuffled, syntheticGoldDeployment);
+      expect(decoded).not.toBeNull();
+      expect(decoded!.state.value).toBe(s0.value);
+      expect(decoded!.state.neutrons).toBe(s0.neutrons);
+      expect(decoded!.state.protons).toBe(s0.protons);
+      expect(decoded!.state.pegFactor).toBe(s0.pegFactor);
+    }
+
+    // When an asset lacks `index`, original array order is preserved
+    const unindexed = adaptExplorerBox({
+      ...baseBox,
+      assets: [baseBox.assets[1], baseBox.assets[2], baseBox.assets[0]].map((a) => ({
+        tokenId: a.tokenId,
+        amount: a.amount,
+      })),
+    });
+    expect(unindexed.assets.map((a) => a.tokenId)).toEqual([
+      baseBox.assets[1].tokenId,
+      baseBox.assets[2].tokenId,
+      baseBox.assets[0].tokenId,
+    ]);
   });
 
   it("parseExplorerJson leaves string contents and decimals untouched while preserving > 2^53 integers", () => {
@@ -372,6 +416,8 @@ describe("B5 historyReconstruction", () => {
       1_700_000_000_000
     );
     expect(res.incomplete).toBe(true);
+    expect(res.incompleteReason).toContain("continuity gap at box box-1");
+    expect(res.incompleteReason).toContain("1 box dropped");
     expect(res.transitions).toHaveLength(1);
     expect(res.transitions[0].txId).toBe("tx-1");
 
@@ -383,6 +429,8 @@ describe("B5 historyReconstruction", () => {
       1_700_000_000_000
     );
     expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("continuity gap at box box-1");
+    expect(snapRes.incompleteReason).toContain("1 box dropped");
     expect(snapRes.snapshots).toHaveLength(2);
   });
 
@@ -637,6 +685,7 @@ describe("B5 historyReconstruction", () => {
       { maxTries: 2, baseDelayMs: 0 }
     );
     expect(inputs.incomplete).toBe(true);
+    expect(inputs.incompleteReason).toContain("oracle prices incomplete");
     expect(inputs.oraclePoints).toHaveLength(100);
     expect(inputs.partialError).toContain("502");
   });
@@ -783,6 +832,7 @@ describe("B5 historyReconstruction", () => {
     );
     expect(feeRes.incomplete).toBe(true);
     expect(feeRes.transitions).toHaveLength(0);
+    expect(feeRes.decodeError).toContain("box-1");
 
     const snapRes = buildHistoricalSnapshots(
       [boxA, boxBCorrupt, boxC],
@@ -793,6 +843,15 @@ describe("B5 historyReconstruction", () => {
     );
     expect(snapRes.incomplete).toBe(true);
     expect(snapRes.snapshots).toHaveLength(1);
+    expect(snapRes.decodeError).toContain("box-1");
+
+    const directErr = decodeExplorerReactorBoxResult(boxBCorrupt, syntheticGoldDeployment);
+    expect(directErr.ok).toBe(false);
+    if (!directErr.ok) {
+      expect(directErr.boxId).toBe("box-1");
+      expect(directErr.error.length).toBeGreaterThan(0);
+      expect(feeRes.decodeError).toContain(directErr.error);
+    }
   });
 
   it("marks incomplete with reason missing-successor when the last box has a non-null spentTransactionId", () => {
@@ -837,5 +896,173 @@ describe("B5 historyReconstruction", () => {
     expect(rr!).toBeGreaterThan(102.4);
     expect(rr!).toBeLessThan(102.6);
     expect(rr!).not.toBe(102);
+  });
+
+  it("drops leading pre-genesis NFT mint box in selectReactorBoxes while flagging non-reactor boxes after the first reactor box as incomplete", () => {
+    const minFee = syntheticGoldDeployment.minFee;
+    const s0 = makeInitialState();
+    const s1 = math.fission(s0, minFee, 100_000_000_000n, false).next;
+
+    const mintBox: ExplorerBox = {
+      boxId: "mint-box",
+      transactionId: "tx-mint",
+      creationHeight: 1_199_999,
+      globalIndex: 50,
+      spentTransactionId: "tx-0",
+      value: "1000000",
+      ergoTree: "0008cd03aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      assets: [{ tokenId: syntheticGoldDeployment.tokens.nft.id, amount: "1", index: 0 }],
+      additionalRegisters: {},
+    };
+    const r0 = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const r1 = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-1", "box-1", 200, null);
+
+    expect(selectReactorBoxes([mintBox, r0, r1], syntheticGoldDeployment).map((b) => b.boxId)).toEqual([
+      "box-0",
+      "box-1",
+    ]);
+
+    const feeRes = reconstructHistoryAndFees(
+      [mintBox, r0, r1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(feeRes.incomplete).toBe(false);
+    expect(feeRes.decodeError).toBeUndefined();
+    expect(feeRes.transitions).toHaveLength(1);
+
+    const snapRes = buildHistoricalSnapshots(
+      [mintBox, r0, r1],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(snapRes.incomplete).toBe(false);
+    expect(snapRes.decodeError).toBeUndefined();
+    expect(snapRes.snapshots).toHaveLength(2);
+
+    // Non-reactor box AFTER the first reactor box is still an anomaly
+    const midNonReactor: ExplorerBox = {
+      ...mintBox,
+      boxId: "mid-non-reactor",
+      transactionId: "tx-1",
+      globalIndex: 150,
+      spentTransactionId: "tx-2",
+    };
+    const r0ToMid = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 100, "tx-1");
+    const r1AfterMid = makeSyntheticExplorerReactorBox(s1, 1_200_010, "tx-2", "box-1", 200, null);
+    const badSnapRes = buildHistoricalSnapshots(
+      [r0ToMid, midNonReactor, r1AfterMid],
+      oraclePoints,
+      syntheticGoldDeployment,
+      1_200_010,
+      1_700_000_000_000
+    );
+    expect(badSnapRes.incomplete).toBe(true);
+    expect(badSnapRes.decodeError).toContain("mid-non-reactor");
+  });
+
+  it("truncates long decodeError messages to <= 160 chars with shortened boxId and logs full error once", () => {
+    const longBoxId = "d8c34fab6e085121fdf4570dd32f630be82feec75fc4124742303192bf5d5368";
+    const longErr = `box has wrong ErgoTree: expected ${"ab".repeat(500)}, got ${"cd".repeat(500)}`;
+
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    };
+
+    try {
+      const formatted1 = formatDecodeError(longBoxId, longErr);
+      const formatted2 = formatDecodeError(longBoxId, longErr);
+
+      expect(formatted1).toBe(formatted2);
+      expect(formatted1.length).toBeLessThanOrEqual(160);
+      expect(formatted1).toContain("d8c34fab…5d5368");
+      expect(formatted1.endsWith("…")).toBe(true);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(longBoxId);
+      expect(warnings[0]).toContain(longErr);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  it("sets a non-empty incompleteReason on missing-successor and formatPartialHistoryNotice never omits a reason", () => {
+    const s0 = makeInitialState();
+    const boxId = "aabbccdd11223344556677889900aabbccdd11223344556677889900aabbccdd";
+    const lastSpent = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", boxId, 100, "tx-missing-next");
+
+    const continuity = orderAndCheckContinuity([lastSpent]);
+    expect(continuity.incomplete).toBe(true);
+    expect(continuity.reason).toBe("missing-successor");
+    expect(continuity.incompleteReason).toContain("missing successor");
+    expect(continuity.incompleteReason).toContain("aabbccdd…bbccdd");
+
+    const snapRes = buildHistoricalSnapshots([lastSpent], oraclePoints, syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("missing successor");
+
+    const feeRes = reconstructHistoryAndFees([lastSpent], oraclePoints, syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+    expect(feeRes.incomplete).toBe(true);
+    expect(feeRes.incompleteReason).toContain("missing successor");
+
+    expect(formatPartialHistoryNotice(null, null)).toMatch(/^Partial history shown \(.+\)$/);
+    expect(formatPartialHistoryNotice("   ", "")).toMatch(/^Partial history shown \(.+\)$/);
+  });
+
+  it("jumps to the tail and pages backwards in fetchOraclePointsSince when Explorer ignores sortDirection=desc", async () => {
+    const requestedOffsets: Array<{ offset: number; limit: number }> = [];
+    const total = 250;
+    const makeOracleItem = (idx: number): ExplorerBox => ({
+      boxId: `oracle-${idx}`,
+      transactionId: `otx-${idx}`,
+      creationHeight: 1_000_000 + idx * 10,
+      settlementHeight: 1_000_000 + idx * 10,
+      value: "1000000",
+      assets: [{ tokenId: syntheticGoldDeployment.oraclePoolNft, amount: "1" }],
+      additionalRegisters: {
+        R4: { serializedValue: "058084af5f", sigmaType: "Long" },
+      },
+    });
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const u = new URL(String(input));
+      const offset = Number(u.searchParams.get("offset") ?? "0");
+      const limit = Number(u.searchParams.get("limit") ?? "100");
+      requestedOffsets.push({ offset, limit });
+      const items = Array.from({ length: Math.min(limit, Math.max(0, total - offset)) }, (_, i) =>
+        makeOracleItem(offset + i)
+      );
+      return new Response(JSON.stringify({ items, total }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    // Height at idx=140 is 1_001_400 -> minHeight=1_001_350 spans tail pages [150..250) and [100..150)
+    const res = await fetchOraclePointsSince(
+      "https://api.ergoplatform.com/api/v1",
+      syntheticGoldDeployment.oraclePoolNft,
+      1_001_350,
+      mockFetch
+    );
+
+    expect(res.complete).toBe(true);
+    expect(res.points.length).toBeGreaterThanOrEqual(115);
+    expect(res.points[0].height).toBe(1_001_350);
+    expect(res.points[res.points.length - 1].height).toBe(1_002_490);
+    expect(requestedOffsets[0]).toEqual({ offset: 0, limit: 100 });
+    expect(requestedOffsets.some((r) => r.offset === 150 && r.limit === 100)).toBe(true);
+  });
+
+  it("flags incomplete=true with oracle prices missing reason when no oracle point covers a reactor box", () => {
+    const s0 = makeInitialState();
+    const box = makeSyntheticExplorerReactorBox(s0, 1_200_000, "tx-0", "box-0", 10, null);
+    const snapRes = buildHistoricalSnapshots([box], [], syntheticGoldDeployment, 1_200_000, 1_700_000_000_000);
+
+    expect(snapRes.incomplete).toBe(true);
+    expect(snapRes.incompleteReason).toContain("oracle prices missing for 1 box");
+    expect(snapRes.snapshots[0].reserveRatioPct).toBeNull();
   });
 });
