@@ -26,6 +26,7 @@ export interface ReactorHealthProps {
   className?: string;
   status?: "loading" | "ready" | "error";
   error?: unknown;
+  isRefreshing?: boolean;
 }
 
 /**
@@ -40,6 +41,7 @@ export function ReactorHealth({
   className,
   status,
   error,
+  isRefreshing,
 }: ReactorHealthProps) {
   const isStale = Boolean(snapshot && status === "error");
 
@@ -50,7 +52,7 @@ export function ReactorHealth({
           <div className="flex flex-col items-center justify-center py-6 text-center text-muted-foreground">
             {status === "error" ? (
               <p role="alert" className="text-sm text-destructive">
-                {deriveReactorErrorMessage(error)}
+                {deriveReactorErrorMessage(error, isRefreshing)}
               </p>
             ) : (
               <p className="text-sm">Loading reactor data…</p>

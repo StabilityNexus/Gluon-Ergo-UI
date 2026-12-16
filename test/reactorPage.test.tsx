@@ -182,7 +182,7 @@ describe("ReactorDashboard Page Tests", () => {
     });
 
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("Reconnecting to the node.");
+    expect(alert.textContent).toContain("No Ergo node is reachable.");
     expect(screen.queryByText("Loading reactor data…")).toBeNull();
   });
 

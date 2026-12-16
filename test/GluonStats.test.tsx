@@ -69,6 +69,7 @@ function renderWithGluon(
     snapshot,
     status,
     error,
+    isRefreshing: false,
     refresh: async () => client.fetchChainState(),
   };
 
@@ -219,7 +220,7 @@ describe("GluonStats Component Tests", () => {
       snapshot: undefined,
       error: new GluonError("NODE_ERROR", "node unreachable"),
     });
-    expect(screen.getAllByText("Reconnecting to the node.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("No Ergo node is reachable.").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Loading…")).toBeNull();
     cleanup();
 
@@ -235,6 +236,7 @@ describe("GluonStats Component Tests", () => {
           snapshot: snap,
           status: "error",
           error: new Error("timeout"),
+          isRefreshing: false,
           refresh: async () => client.fetchChainState(),
         }}
       >
@@ -255,6 +257,7 @@ describe("GluonStats Component Tests", () => {
           client: client as unknown as GluonContextValue["client"],
           snapshot: snap,
           status: "ready",
+          isRefreshing: false,
           refresh: async () => client.fetchChainState(),
         }}
       >
@@ -398,6 +401,7 @@ describe("GluonStats Component Tests", () => {
           client: client as unknown as GluonContextValue["client"],
           snapshot: { ...snapshot, reserveRatio: Number.NaN },
           status: "ready",
+          isRefreshing: false,
           refresh: async () => client.fetchChainState(),
         }}
       >
@@ -484,6 +488,7 @@ describe("ProtonAPYBadge Cache Isolation", () => {
           client: new FakeGluonClient("healthy") as unknown as GluonContextValue["client"],
           snapshot: undefined,
           status: "loading",
+          isRefreshing: false,
           refresh: async () => new FakeGluonClient("healthy").fetchChainState(),
         }}
       >

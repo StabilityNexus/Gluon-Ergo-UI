@@ -20,6 +20,7 @@ export interface SwapAvailabilityParams {
   snapshot?: ProtocolSnapshot;
   status: "loading" | "ready" | "error";
   error?: unknown;
+  isRefreshing?: boolean;
 }
 
 export interface SwapBanner {
@@ -35,18 +36,21 @@ export interface SwapAvailability {
   banner?: SwapBanner;
 }
 
+/** Whether the error means that the Ergo nodes could not be reached. */
+export function isNodeError(error: unknown): boolean {
+  return (
+    (error instanceof GluonError && error.code === "NODE_ERROR") ||
+    (error instanceof Error && (error.name === "AbortError" || /failed to fetch/i.test(error.message)))
+  );
+}
+
 /**
  * Derives a user-friendly error message for reactor fetch or refresh failures.
  * Reuses existing wording from availability banners and getGluonErrorMessage.
  */
-export function deriveReactorErrorMessage(error: unknown): string {
-  const isNodeError =
-    (error instanceof GluonError && error.code === "NODE_ERROR") ||
-    (error instanceof TypeError && /failed to fetch/i.test(error.message)) ||
-    (error instanceof Error && (error.name === "AbortError" || /failed to fetch/i.test(error.message)));
-
-  if (isNodeError) {
-    return "Reconnecting to the node.";
+export function deriveReactorErrorMessage(error: unknown, isRefreshing = false): string {
+  if (isNodeError(error)) {
+    return isRefreshing ? "Reconnecting to the Ergo nodes…" : "No Ergo node is reachable.";
   }
 
   if (error instanceof GluonError && error.code === "BOX_AMBIGUOUS") {
@@ -64,16 +68,11 @@ export function deriveReactorErrorMessage(error: unknown): string {
   return "Could not load the reactor state. Retrying.";
 }
 
-export function getSwapAvailability({ snapshot, status, error }: SwapAvailabilityParams): SwapAvailability {
+export function getSwapAvailability({ snapshot, status, error, isRefreshing }: SwapAvailabilityParams): SwapAvailability {
   // If refresh failed with an error, every action is disabled (even if last good snapshot exists)
   if (status === "error" || error) {
     // 1. NODE_ERROR: GluonError code NODE_ERROR, or raw network TypeError/AbortError escaping the SDK
-    const isNodeError =
-      (error instanceof GluonError && error.code === "NODE_ERROR") ||
-      (error instanceof TypeError && /failed to fetch/i.test(error.message)) ||
-      (error instanceof Error && (error.name === "AbortError" || /failed to fetch/i.test(error.message)));
-
-    if (isNodeError) {
+    if (isNodeError(error)) {
       return {
         fission: false,
         fusion: false,
@@ -81,7 +80,7 @@ export function getSwapAvailability({ snapshot, status, error }: SwapAvailabilit
         transmuteFromPeg: false,
         banner: {
           code: "NODE_ERROR",
-          text: deriveReactorErrorMessage(error),
+          text: deriveReactorErrorMessage(error, isRefreshing),
         },
       };
     }

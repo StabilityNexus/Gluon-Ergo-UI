@@ -157,8 +157,11 @@ export class TransactionListener {
 
           return true;
         }
-      } catch (confirmedError) {
-        // Transaction not confirmed yet
+      } catch (confirmedError: any) {
+        if (confirmedError.response?.status !== 404) {
+          console.log("Error checking blockchain, will retry:", confirmedError);
+          return false; // Not knowing is no evidence that the transaction is missing
+        }
         console.log("Transaction not confirmed yet, will retry...");
       }
 

@@ -4,9 +4,11 @@
  * @module lib/providers
  */
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GluonClient, type GluonDeployment, type ProtocolSnapshot, type ChainState, type GluonError } from "@stability-nexus/gluon-ergo-sdk";
+import { type GluonClient, type GluonDeployment, type ProtocolSnapshot, type ChainState, type GluonError } from "@stability-nexus/gluon-ergo-sdk";
 import { env } from "@/config/env";
 import { getPresentation, type Presentation } from "@/config/presentation";
+import { FailoverGluonClient } from "@/lib/utils/failover-client";
+import { getNodePool } from "@/lib/utils/node-pool";
 
 export interface GluonContextValue {
   deployment: GluonDeployment;
@@ -16,6 +18,8 @@ export interface GluonContextValue {
   snapshot?: ProtocolSnapshot;
   status: "loading" | "ready" | "error";
   error?: GluonError | Error;
+  /** Whether a fetch is in progress, including automatic polling. */
+  isRefreshing: boolean;
   refresh: () => Promise<ChainState>;
 }
 
@@ -33,9 +37,9 @@ export function GluonProvider({ children, client: customClient, pollIntervalMs =
 
   const client = useMemo(() => {
     if (customClient) return customClient;
-    return new GluonClient({
+    return new FailoverGluonClient({
       deployment: env.deployment,
-      nodeUrl: env.nodeUrl,
+      pool: getNodePool(),
     });
   }, [customClient]);
 
@@ -43,6 +47,7 @@ export function GluonProvider({ children, client: customClient, pollIntervalMs =
   const [snapshot, setSnapshot] = useState<ProtocolSnapshot | undefined>(undefined);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<GluonError | Error | undefined>(undefined);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const isMountedRef = useRef(true);
   const refreshPromiseRef = useRef<Promise<ChainState> | null>(null);
@@ -54,6 +59,7 @@ export function GluonProvider({ children, client: customClient, pollIntervalMs =
 
     const promise = (async () => {
       try {
+        if (isMountedRef.current) setIsRefreshing(true);
         const newChain = await client.fetchChainState();
         const newSnapshot = client.snapshot(newChain);
 
@@ -79,6 +85,7 @@ export function GluonProvider({ children, client: customClient, pollIntervalMs =
     const clear = () => {
       if (refreshPromiseRef.current === promise) {
         refreshPromiseRef.current = null;
+        if (isMountedRef.current) setIsRefreshing(false);
       }
     };
     promise.then(clear, clear);
@@ -141,9 +148,10 @@ export function GluonProvider({ children, client: customClient, pollIntervalMs =
       snapshot,
       status,
       error,
+      isRefreshing,
       refresh,
     }),
-    [deployment, presentation, client, chain, snapshot, status, error, refresh]
+    [deployment, presentation, client, chain, snapshot, status, error, isRefreshing, refresh]
   );
 
   return <GluonContext.Provider value={value}>{children}</GluonContext.Provider>;

@@ -22,7 +22,7 @@ A push to a fork's `main` branch runs `.github/workflows/pages.yml`, which type-
    ```sh
    node -e "import('@stability-nexus/gluon-ergo-sdk').then(s => console.log(s.getDeployment('gluon-gold-v3').address))"
    ```
-3. **CORS-enabled Ergo node:** A node URL for `NEXT_PUBLIC_NODE_URL` passing the checks in [Section 6](#6-check-the-node).
+3. **CORS-enabled Ergo node:** A node URL for `NEXT_PUBLIC_NODE_URL` passing the checks in [Section 6](#6-check-the-nodes).
 4. **DNS access** for `stability.nexus` to add one `CNAME` record per site and a `TXT` record to verify `ergo.gluon.stability.nexus` for the organization.
 
 ---
@@ -71,14 +71,14 @@ This file is the **only** difference between each fork and upstream `main`.
 **Gold (`StabilityNexus/Gluon-Ergo-UI-Gold`):**
 ```sh
 NEXT_PUBLIC_GLUON_DEPLOYMENT=gluon-gold-v3
-NEXT_PUBLIC_NODE_URL=https://node.sigmaspace.io
+NEXT_PUBLIC_NODE_URL=https://node-p2p.ergoplatform.com
 NEXT_PUBLIC_SITE_URL=https://gold.ergo.gluon.stability.nexus/
 ```
 
 **Dollar (`StabilityNexus/Gluon-Ergo-UI-Dollar`):**
 ```sh
 NEXT_PUBLIC_GLUON_DEPLOYMENT=gluon-dollar-v3
-NEXT_PUBLIC_NODE_URL=https://node.sigmaspace.io
+NEXT_PUBLIC_NODE_URL=https://node-p2p.ergoplatform.com
 NEXT_PUBLIC_SITE_URL=https://dollar.ergo.gluon.stability.nexus/
 ```
 
@@ -88,30 +88,33 @@ Leave `NEXT_PUBLIC_BASE_PATH` unset when using a custom domain. For a `github.io
 
 ---
 
-## 6. Check the Node
+## 6. Check the Nodes
 
-Run these checks against `NEXT_PUBLIC_NODE_URL` with `ORIGIN` set to the site's origin (`https://gold.ergo.gluon.stability.nexus` or `https://dollar.ergo.gluon.stability.nexus`):
+Run these checks against `NEXT_PUBLIC_NODE_URL` and each fallback node (`NEXT_PUBLIC_FALLBACK_NODE_URLS`, or `DEFAULT_FALLBACK_NODE_URLS` in `src/config/env.ts` if it is unset) with `ORIGIN` set to the site's origin (`https://gold.ergo.gluon.stability.nexus` or `https://dollar.ergo.gluon.stability.nexus`):
 
 ```sh
-NODE=https://node.sigmaspace.io
+NODE=https://node-p2p.ergoplatform.com
 ORIGIN=https://gold.ergo.gluon.stability.nexus
 
 # 1. Blockchain index is enabled and in sync (indexedHeight == fullHeight):
 curl -s "$NODE/blockchain/indexedHeight"
 
-# 2. CORS preflight for SDK POST requests (/utxo/withPool/byIds):
+# 2. Boxes can be looked up by token (some nodes answer /info but fail here; use the deployment's reactor NFT id):
+curl -s -o /dev/null -w '%{http_code}\n' "$NODE/blockchain/box/unspent/byTokenId/<reactor NFT id>?includeUnconfirmed=true&excludeMempoolSpent=true"
+
+# 3. CORS preflight for SDK POST requests (/utxo/withPool/byIds):
 curl -s -D - -o /dev/null -X OPTIONS "$NODE/utxo/withPool/byIds" \
   -H "Origin: $ORIGIN" \
   -H "Access-Control-Request-Method: POST" \
   -H "Access-Control-Request-Headers: content-type" \
   | grep -i "^HTTP\|access-control"
 
-# 3. CORS header on plain GET requests:
+# 4. CORS header on plain GET requests:
 curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "$NODE/info" \
   | grep -i "^HTTP\|access-control-allow-origin"
 ```
 
-Expected: `indexedHeight` matches `fullHeight`, `HTTP/2 200`, `access-control-allow-origin` is `*` or `$ORIGIN`, and `access-control-allow-headers` includes `Content-Type`.
+Expected: `indexedHeight` matches `fullHeight`, the box lookup prints `200`, `HTTP/2 200`, `access-control-allow-origin` is `*` or `$ORIGIN`, and `access-control-allow-headers` includes `Content-Type`.
 
 ---
 
@@ -120,7 +123,7 @@ Expected: `indexedHeight` matches `fullHeight`, `HTTP/2 200`, `access-control-al
 1. The `Deploy to GitHub Pages` workflow is green and outputs the expected URL.
 2. Opening the site shows the deployment's protocol name, colors, favicon, on-chain token tickers, and live dashboard metrics.
 3. Page source includes the CSP meta tag, canonical link, and `og:url` matching `NEXT_PUBLIC_SITE_URL`.
-4. Browser DevTools Network tab shows requests only to `NEXT_PUBLIC_NODE_URL` and `NEXT_PUBLIC_EXPLORER_API_URL`, with no CORS errors.
+4. Browser DevTools Network tab shows requests only to `NEXT_PUBLIC_NODE_URL` (or a fallback node, if the primary fails) and `NEXT_PUBLIC_EXPLORER_API_URL`, with no CORS errors.
 5. Direct navigation to `/swap/`, `/reactor/`, and `/history/` loads cleanly; an unknown path renders the 404 page.
 6. Connecting Nautilus on a non-mainnet network displays the wallet-network banner.
 

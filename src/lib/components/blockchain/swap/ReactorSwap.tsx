@@ -10,6 +10,7 @@ import type { GluonDeployment } from "@stability-nexus/gluon-ergo-sdk";
 import type { NodeService } from "@/lib/utils/node-service";
 import type { TransactionListener } from "@/lib/utils/transaction-listener";
 import { ACTION_TYPES } from "@/lib/constants/token";
+import { NodeRetryButton } from "@/lib/components/blockchain/reactor/NodeRetryButton";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { useErgo } from "@/lib/providers/ErgoProvider";
 import { useWalletOperations } from "@/lib/hooks/useWalletOperations";
@@ -104,7 +105,7 @@ export function ReactorSwap({
   networkBlocked = false,
   className,
 }: ReactorSwapProps) {
-  const { client, chain, snapshot, status, error, refresh, deployment } = useGluon();
+  const { client, chain, snapshot, status, error, isRefreshing, refresh, deployment } = useGluon();
   const { isConnected, isInitialized, isRestoringConnection } = useErgo();
   const walletReady = isInitialized && !isRestoringConnection;
 
@@ -123,8 +124,8 @@ export function ReactorSwap({
   const [state, dispatch] = useReducer(swapReducer, deployment, createInitialSwapState);
 
   const availability = useMemo(
-    () => getSwapAvailability({ snapshot, status, error }),
-    [snapshot, status, error]
+    () => getSwapAvailability({ snapshot, status, error, isRefreshing }),
+    [snapshot, status, error, isRefreshing]
   );
 
   const action = useMemo(
@@ -501,6 +502,7 @@ export function ReactorSwap({
             )}
           >
             <p>{availability.banner.text}</p>
+            <NodeRetryButton className="mt-3" />
           </div>
         )}
 
