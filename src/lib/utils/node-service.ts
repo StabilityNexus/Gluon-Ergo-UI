@@ -5,50 +5,94 @@
  */
 import axios, { AxiosInstance } from "axios";
 import JSONbig from "json-bigint";
+import { NODE_REQUEST_TIMEOUT_MS, NodePool } from "./node-pool";
 export const JSONBI = JSONbig({ useNativeBigInt: true });
 
+/** The HTTP status that the node answered with, or undefined if it did not answer. */
+function responseStatus(error: unknown): number | undefined {
+  return axios.isAxiosError(error) ? error.response?.status : undefined;
+}
+
+/** Whether the error is the node's answer to the request (e.g. 404), not a sign that the node is failing. */
+function isAnswer(error: unknown): boolean {
+  const status = responseStatus(error);
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 export class NodeService {
-  private backend: AxiosInstance;
+  private readonly pool: NodePool;
+  private readonly backends: Map<string, AxiosInstance>;
   private apiKey = "";
 
-  constructor(url: string) {
-    this.backend = axios.create({
-      baseURL: url,
-      transformResponse: (data: any) => JSONBI.parse(data),
-      timeout: 2000,
-      headers: { "Content-Type": "application/json" },
-    });
+  constructor(nodes: string | NodePool) {
+    this.pool = typeof nodes === "string" ? new NodePool([nodes]) : nodes;
+    this.backends = new Map(
+      this.pool.urls.map((url) => [
+        url,
+        axios.create({
+          baseURL: url,
+          transformResponse: (data: any) => JSONBI.parse(data),
+          timeout: NODE_REQUEST_TIMEOUT_MS,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ])
+    );
+  }
+
+  /** Runs the request on the first node that answers it. */
+  private async withFailover<T>(request: (backend: AxiosInstance) => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (const url of this.pool.candidates()) {
+      try {
+        return await request(this.backends.get(url)!);
+      } catch (e) {
+        if (isAnswer(e)) throw e;
+        this.pool.reportFailure(url);
+        lastError = e;
+      }
+    }
+    throw lastError;
+  }
+
+  /**
+   * GETs a resource that some nodes may not know about yet. Rejects with a 404 only if at least two
+   * nodes (or the only one) answer 404 and no node has the resource. Otherwise rejects with another error.
+   */
+  private async getFromAnyNode(path: string): Promise<any> {
+    const [first, ...others] = this.pool.candidates();
+    const ask = async (url: string) => {
+      try {
+        return (await this.backends.get(url)!.get(path)).data;
+      } catch (e) {
+        if (!isAnswer(e)) this.pool.reportFailure(url);
+        throw e;
+      }
+    };
+
+    const results = await Promise.allSettled([ask(first)]);
+    if (results[0].status === "rejected") results.push(...(await Promise.allSettled(others.map(ask))));
+
+    const found = results.find((r) => r.status === "fulfilled");
+    if (found) return found.value;
+
+    const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    const notFound = errors.filter((e) => responseStatus(e) === 404);
+    if (notFound.length >= Math.min(2, this.pool.urls.length)) throw notFound[0];
+    throw errors.find((e) => responseStatus(e) !== 404) ?? new Error(`Not enough nodes answered GET ${path}`);
   }
 
   async get(url: string, headers?: any, params?: any) {
-    return this.backend
-      .get(url, {
-        timeout: 25000,
-        headers: {
-          "Content-Type": "application/json",
-          ...headers,
-        },
-        params,
-      })
-      .then((res: any) => res.data);
+    return this.withFailover((backend) => backend.get(url, { headers: { "Content-Type": "application/json", ...headers }, params })).then((res: any) => res.data);
   }
 
   async head(url: string) {
-    return this.backend
-      .head(url, {
-        timeout: 1000,
-      })
+    return this.withFailover((backend) => backend.head(url, { timeout: 1000 }))
       .then((res: any) => res.status)
       .catch((e: any) => e.response?.status || 500);
   }
 
   async post(url: string, headers?: any, params?: any) {
-    this.backend.defaults.headers = {
-      "Content-Type": "application/json",
-      ...headers,
-    };
-    this.backend.defaults.timeout = 25000;
-    return this.backend.post(url, params).then((res: any) => res);
+    return this.withFailover((backend) => backend.post(url, params, { headers: { "Content-Type": "application/json", ...headers } }));
   }
 
   async getAuthorized(url: string, params: any) {
@@ -187,7 +231,7 @@ export class NodeService {
   }
 
   async getTxsById(Id: string) {
-    return await this.get(`/blockchain/transaction/byId/${Id}`);
+    return this.getFromAnyNode(`/blockchain/transaction/byId/${Id}`);
   }
 
   async postTransaction(tx: any): Promise<any> {
@@ -205,7 +249,7 @@ export class NodeService {
   }
 
   async getUnconfirmedTransactionById(id: string): Promise<any> {
-    return this.get(`/transactions/unconfirmed/byTransactionId/${id}`, null);
+    return this.getFromAnyNode(`/transactions/unconfirmed/byTransactionId/${id}`);
   }
 
   async getBlockInfo(blockHeight: number): Promise<any> {

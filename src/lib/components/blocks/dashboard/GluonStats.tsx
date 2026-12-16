@@ -18,6 +18,7 @@ import NeutronIcon from "@/lib/components/icons/NeutronIcon";
 import ProtonIcon from "@/lib/components/icons/ProtonIcon";
 import { ReactorHealth } from "@/lib/components/blockchain/reactor/ReactorHealth";
 import { VolumeChart } from "@/lib/components/blocks/dashboard/VolumeChart";
+import { NodeRetryButton } from "@/lib/components/blockchain/reactor/NodeRetryButton";
 import { useGluon } from "@/lib/hooks/useGluon";
 import { formatDriftPercent } from "@/lib/functions/reactor/health";
 import { sumVolumeBuckets, formatFractionPercent } from "@/lib/functions/reactor/dashboard";
@@ -26,7 +27,7 @@ import { deriveReactorErrorMessage } from "@/lib/functions/reactor/availability"
 type VolumeWindow = 1 | 7 | 14;
 
 export function GluonStats() {
-  const { snapshot, deployment, presentation, status, error } = useGluon();
+  const { snapshot, deployment, presentation, status, error, isRefreshing } = useGluon();
   const [volumeWindow, setVolumeWindow] = useState<VolumeWindow>(14);
 
   const isLoading = !snapshot && status === "loading";
@@ -81,7 +82,7 @@ export function GluonStats() {
               </motion.div>
             ) : hasError ? (
               <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} className="text-center">
-                <span className="text-sm text-destructive">{deriveReactorErrorMessage(error)}</span>
+                <span className="text-sm text-destructive">{deriveReactorErrorMessage(error, isRefreshing)}</span>
               </motion.div>
             ) : (
               <AnimatePresence mode="wait">
@@ -152,6 +153,7 @@ export function GluonStats() {
                   Showing last known data
                 </span>
               )}
+              <NodeRetryButton />
             </div>
           </motion.div>
 
@@ -191,6 +193,7 @@ export function GluonStats() {
               deployment={deployment}
               status={status}
               error={error}
+              isRefreshing={isRefreshing}
             />
           </motion.div>
 

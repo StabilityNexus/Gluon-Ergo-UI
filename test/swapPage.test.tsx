@@ -207,7 +207,7 @@ describe("SwapPage Integration Tests", () => {
     await renderSwapPage(client);
 
     // Surfaced in ReactorSwap banner (ReactorHealth is no longer on the swap page)
-    const messages = screen.getAllByText("Reconnecting to the node.");
+    const messages = screen.getAllByText("No Ergo node is reachable.");
     expect(messages.length).toBe(1);
     expect(screen.queryByRole("meter")).toBeNull();
   });

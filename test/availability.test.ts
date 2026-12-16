@@ -20,6 +20,13 @@ describe("getSwapAvailability", () => {
     expect(result.banner).toBeUndefined();
   });
 
+  it("says that it is reconnecting only while nodes are being tried, keeping swaps disabled", () => {
+    const error = new GluonError("NODE_ERROR", "down");
+    const result = getSwapAvailability({ snapshot: createFakeSnapshot("healthy"), status: "error", error, isRefreshing: true });
+    expect(result.banner).toEqual({ code: "NODE_ERROR", text: "Reconnecting to the Ergo nodes…" });
+    expect(result.fission || result.fusion || result.transmuteToPeg || result.transmuteFromPeg).toBe(false);
+  });
+
   it("loading state disables all actions with Loading banner", () => {
     const result = getSwapAvailability({ status: "loading" });
 
@@ -49,7 +56,7 @@ describe("getSwapAvailability", () => {
     expect(result.transmuteToPeg).toBe(false);
     expect(result.transmuteFromPeg).toBe(false);
     expect(result.banner?.code).toBe("NODE_ERROR");
-    expect(result.banner?.text).toBe("Reconnecting to the node.");
+    expect(result.banner?.text).toBe("No Ergo node is reachable.");
   });
 
   it("row 2: Unhealthy q above 98% (direction down) disables all actions and shows downward adjustment banner", () => {
@@ -143,7 +150,7 @@ describe("getSwapAvailability", () => {
     expect(result.transmuteToPeg).toBe(false);
     expect(result.transmuteFromPeg).toBe(false);
     expect(result.banner?.code).toBe("NODE_ERROR");
-    expect(result.banner?.text).toBe("Reconnecting to the node.");
+    expect(result.banner?.text).toBe("No Ergo node is reachable.");
   });
 
   it("row 7b: Native network TypeError (Failed to fetch) / AbortError disables all actions with NODE_ERROR banner", () => {
@@ -151,13 +158,13 @@ describe("getSwapAvailability", () => {
     const error1 = new TypeError("Failed to fetch");
     const result1 = getSwapAvailability({ snapshot, status: "error", error: error1 });
     expect(result1.banner?.code).toBe("NODE_ERROR");
-    expect(result1.banner?.text).toBe("Reconnecting to the node.");
+    expect(result1.banner?.text).toBe("No Ergo node is reachable.");
 
     const error2 = new Error("Request aborted");
     error2.name = "AbortError";
     const result2 = getSwapAvailability({ snapshot, status: "error", error: error2 });
     expect(result2.banner?.code).toBe("NODE_ERROR");
-    expect(result2.banner?.text).toBe("Reconnecting to the node.");
+    expect(result2.banner?.text).toBe("No Ergo node is reachable.");
   });
 
   it("BOX_NOT_FOUND error uses getGluonErrorMessage mapping", () => {
@@ -190,7 +197,7 @@ describe("getSwapAvailability", () => {
       const result = getSwapAvailability({ snapshot, status: "error", error });
 
       expect(result.banner?.code).toBe("NODE_ERROR");
-      expect(result.banner?.text).toBe("Reconnecting to the node.");
+      expect(result.banner?.text).toBe("No Ergo node is reachable.");
     });
 
     it("priority 2: BOX_AMBIGUOUS takes precedence over ORACLE_STALE and unhealthy", () => {

@@ -74,7 +74,8 @@ All configuration is public (`NEXT_PUBLIC_*`) and baked into the static bundle a
 | Variable | Required | Description |
 |---|---|---|
 | `NEXT_PUBLIC_GLUON_DEPLOYMENT` | Yes | Deployment key from the SDK's `DEPLOYMENTS` (e.g. `gluon-gold-v3` or `gluon-dollar-v3`). |
-| `NEXT_PUBLIC_NODE_URL` | Yes | HTTPS URL of an Ergo node with blockchain index API (`/blockchain/...`) and browser CORS enabled (`http://localhost...` allowed in dev). |
+| `NEXT_PUBLIC_NODE_URL` | Yes | HTTPS URL of the primary Ergo node with blockchain index API (`/blockchain/...`) and browser CORS enabled (`http://localhost...` allowed in dev). |
+| `NEXT_PUBLIC_FALLBACK_NODE_URLS` | No | Comma-separated nodes used, in order, when the primary fails, with the same requirements. Unset: the public nodes in `DEFAULT_FALLBACK_NODE_URLS` (`src/config/env.ts`), or none if the primary is a local node. Empty: no fallbacks. |
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL including base path and trailing slash (e.g. `https://gold.ergo.gluon.stability.nexus/`), used for canonical links and SEO tags. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Subpath prefix (e.g. `/Gluon-Ergo-UI-Gold`) when served from `github.io/<repo>/`. Leave empty for a custom domain. |
 | `NEXT_PUBLIC_EXPLORER_URL` | No | Ergo Explorer web base URL for transaction links (default `https://explorer.ergoplatform.com`). |
@@ -82,6 +83,10 @@ All configuration is public (`NEXT_PUBLIC_*`) and baked into the static bundle a
 | `NEXT_PUBLIC_YIELD_CHART_MIN_APY` | No | Optional minimum measured fee-yield percentage below which the yield chart hides. |
 
 `src/config/env.ts` validates these variables at startup and build time, failing fast with `Gluon UI configuration error: ...` if required values are missing or malformed.
+
+### Node failover
+
+The reactor state is read entirely from one node, because nodes' mempools differ. If that node is unreachable, too slow, missing a protocol box, or out of date, the app tries the next one. A failed node is tried last for 5 minutes, after which the configured order applies again. Protocol conditions such as a stale oracle do not trigger failover. Wallets submit transactions through their own node.
 
 ## Running Locally
 

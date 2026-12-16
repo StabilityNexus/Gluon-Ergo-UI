@@ -12,11 +12,11 @@ import {
   type TransactionListener,
 } from "@/lib/utils/transaction-listener";
 import { sumBalances, toBalanceList } from "@/lib/functions/reactor/balances";
-import { env } from "@/config/env";
+import { getNodePool } from "@/lib/utils/node-pool";
 
 export interface UseTransactionListenerOptions {
   /**
-   * Node REST endpoint URL. Defaults to env.nodeUrl.
+   * Node REST endpoint URL. Defaults to the configured nodes, with failover.
    */
   nodeUrl?: string;
   /**
@@ -48,7 +48,7 @@ export interface UseTransactionListenerResult {
 export function useTransactionListener(options?: UseTransactionListenerOptions): UseTransactionListenerResult {
   const { isConnected, isRestoringConnection, getUtxos } = useErgo();
 
-  const nodeUrl = options?.nodeUrl ?? env.nodeUrl;
+  const nodeUrl = options?.nodeUrl;
   const createListener = options?.createListener ?? defaultCreateTransactionListener;
   const checkIntervalMs = options?.checkIntervalMs ?? 20000;
 
@@ -71,7 +71,7 @@ export function useTransactionListener(options?: UseTransactionListenerOptions):
     }
 
     // Lazy initialization strictly in effect (safe for SSR / static export)
-    const nodeService = new NodeService(nodeUrl);
+    const nodeService = new NodeService(nodeUrl ?? getNodePool());
     const instance = createListener(nodeService);
     listenerRef.current = instance;
 

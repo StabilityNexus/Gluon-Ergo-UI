@@ -162,7 +162,7 @@ describe("ReactorHealth Component Tests", () => {
         error={new GluonError("NODE_ERROR", "network down")}
       />
     );
-    expect(screen.getByText("Reconnecting to the node.")).toBeDefined();
+    expect(screen.getByText("No Ergo node is reachable.")).toBeDefined();
     expect(screen.queryByText("Loading reactor data…")).toBeNull();
 
     // 3. BOX_AMBIGUOUS

@@ -4,7 +4,7 @@
  * @module test
  */
 import { describe, expect, it, beforeEach, afterEach } from "bun:test";
-import { validateEnv, registerTestDeployment, resolveDeployment } from "@/config/env";
+import { DEFAULT_FALLBACK_NODE_URLS, validateEnv, registerTestDeployment, resolveDeployment } from "@/config/env";
 import { getPresentation } from "@/config/presentation";
 import { syntheticGoldDeployment } from "./setup";
 
@@ -55,6 +55,38 @@ describe("env.ts validation", () => {
     process.env.NEXT_PUBLIC_NODE_URL = "http://localhost:9053";
     const config = validateEnv();
     expect(config.nodeUrl).toBe("http://localhost:9053");
+  });
+
+  describe("fallback nodes", () => {
+    it("uses the default public nodes after the primary, without duplicates, when unset", () => {
+      delete process.env.NEXT_PUBLIC_FALLBACK_NODE_URLS;
+      const { nodeUrls } = validateEnv();
+      expect(nodeUrls[0]).toBe("https://node.sigmaspace.io");
+      expect([...nodeUrls].sort()).toEqual([...DEFAULT_FALLBACK_NODE_URLS].sort());
+    });
+
+    it("does not fall back from a local node to public nodes unless configured", () => {
+      delete process.env.NEXT_PUBLIC_FALLBACK_NODE_URLS;
+      process.env.NEXT_PUBLIC_NODE_URL = "http://localhost:9053";
+      expect(validateEnv().nodeUrls).toEqual(["http://localhost:9053"]);
+    });
+
+    it("parses a comma-separated list and normalizes trailing slashes", () => {
+      process.env.NEXT_PUBLIC_FALLBACK_NODE_URLS = " https://a.example/, https://b.example,, https://node.sigmaspace.io/ ";
+      expect(validateEnv().nodeUrls).toEqual(["https://node.sigmaspace.io", "https://a.example", "https://b.example"]);
+    });
+
+    it("disables fallbacks when empty", () => {
+      process.env.NEXT_PUBLIC_FALLBACK_NODE_URLS = "";
+      expect(validateEnv().nodeUrls).toEqual(["https://node.sigmaspace.io"]);
+    });
+
+    it("rejects an insecure or malformed fallback", () => {
+      for (const url of ["http://remote.example", "https://"]) {
+        process.env.NEXT_PUBLIC_FALLBACK_NODE_URLS = url;
+        expect(() => validateEnv()).toThrow("NEXT_PUBLIC_FALLBACK_NODE_URLS");
+      }
+    });
   });
 
   it("throws when NEXT_PUBLIC_BASE_PATH does not start with /", () => {

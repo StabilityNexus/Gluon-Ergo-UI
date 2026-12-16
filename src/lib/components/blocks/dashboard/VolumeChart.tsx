@@ -16,7 +16,7 @@ import { buildVolumeSeries, formatVolumeTick } from "@/lib/functions/reactor/das
 import { deriveReactorErrorMessage } from "@/lib/functions/reactor/availability";
 
 export function VolumeChart() {
-  const { snapshot, deployment, status, error } = useGluon();
+  const { snapshot, deployment, status, error, isRefreshing } = useGluon();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
 
@@ -53,7 +53,7 @@ export function VolumeChart() {
           </div>
         ) : hasError ? (
           <div className="flex h-[300px] flex-col items-center justify-center">
-            <span className="text-sm text-destructive">{deriveReactorErrorMessage(error)}</span>
+            <span className="text-sm text-destructive">{deriveReactorErrorMessage(error, isRefreshing)}</span>
           </div>
         ) : chartData.length === 0 || !hasAnyVolume ? (
           <div className="flex h-[300px] flex-col items-center justify-center">
