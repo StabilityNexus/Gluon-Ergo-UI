@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { getDBInstance, TransactionRecord } from "@/lib/utils/indexed-db";
+import { getDBInstance, recordsForWallet, TransactionRecord } from "@/lib/utils/indexed-db";
 import { TransactionCard } from "@/lib/components/blocks/TransactionCard";
 import { initializeTransactionSync } from "@/lib/utils/transaction-sync";
 import { exportTransactionsToCSV, exportTransactionsToJSON } from "@/lib/utils/export-utils";
@@ -20,7 +20,7 @@ const PAGE_SIZE = 20; // Number of transactions per page
 
 export default function TransactionHistory() {
   const { isConnected, getChangeAddress } = useErgo();
-  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [allTransactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<TransactionRecord["status"] | "all">("all");
   const [typeFilter, setTypeFilter] = useState<TransactionRecord["actionType"] | "all">("all");
@@ -70,6 +70,8 @@ export default function TransactionHistory() {
     };
     init();
   }, [isConnected, loadTransactions]);
+
+  const transactions = useMemo(() => recordsForWallet(allTransactions, walletAddress), [allTransactions, walletAddress]);
 
   const filteredTransactions = transactions
     .filter((tx) => filter === "all" || tx.status === filter)
@@ -183,9 +185,9 @@ export default function TransactionHistory() {
               <Wallet className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
               <p className="mb-4 text-lg font-medium">Connect your wallet to view transaction history</p>
               <p className="mb-6 text-sm text-muted-foreground">
-                Your transaction history is tied to your wallet address.
+                Your transaction history is kept in this browser for each wallet.
                 <br />
-                Connect to see all your past transactions.
+                Connect to see your past transactions.
               </p>
               <WalletConnector />
             </div>

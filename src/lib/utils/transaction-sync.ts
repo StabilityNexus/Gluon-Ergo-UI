@@ -59,6 +59,7 @@ export const syncTransactionsToIndexedDB = async (): Promise<void> => {
         id: txHash,
         timestamp: txState.timestamp,
         actionType,
+        walletAddress: txState.walletAddress,
         status: txState.isWalletUpdated
           ? "confirmed"
           : txState.isConfirmed

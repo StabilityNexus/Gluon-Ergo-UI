@@ -116,7 +116,7 @@ export async function handleTransmutationSwap({
   // 7. Record transaction in transaction listener
   try {
     const expectedChanges = buildExpectedChanges(actionType, quote);
-    listener.saveUpTransaction(txHash, actionType, preState, expectedChanges);
+    listener.saveUpTransaction(txHash, actionType, preState, expectedChanges, changeAddress);
   } catch (err: unknown) {
     console.error("Failed to record swap in transaction listener:", err);
   }
