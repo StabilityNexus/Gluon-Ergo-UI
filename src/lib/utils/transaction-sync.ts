@@ -64,6 +64,7 @@ export const syncTransactionsToIndexedDB = async (): Promise<void> => {
           : txState.isConfirmed
             ? "confirmed"
             : "pending",
+        address: txState.address,
         preState: txState.preTransactionState,
         expectedChanges: txState.expectedChanges,
         confirmationHeight: txState.confirmationHeight,

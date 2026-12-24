@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { getDBInstance, TransactionRecord } from "@/lib/utils/indexed-db";
+import { filterTransactionsByAddress, getDBInstance, TransactionRecord } from "@/lib/utils/indexed-db";
 import { TransactionCard } from "@/lib/components/blocks/TransactionCard";
 import { initializeTransactionSync } from "@/lib/utils/transaction-sync";
 import { exportTransactionsToCSV, exportTransactionsToJSON } from "@/lib/utils/export-utils";
@@ -29,28 +29,32 @@ export default function TransactionHistory() {
   const filterButtonHoverClass = "hover:bg-[color-mix(in_oklab,hsl(var(--background))_93%,hsl(var(--primary))_7%)] hover:text-[hsl(var(--button-hover-foreground))] transition-colors";
 
   const loadTransactions = useCallback(async () => {
+    if (!walletAddress) return;
     setLoading(true);
     try {
       const db = getDBInstance();
       await db.init();
 
       const allTx = await db.getAllTransactions();
-      // Sort by timestamp descending (newest first)
-      const sorted = allTx.sort((a, b) => b.timestamp - a.timestamp);
+      // Show only this wallet's records, newest first
+      const sorted = filterTransactionsByAddress(allTx, walletAddress).sort((a, b) => b.timestamp - a.timestamp);
       setTransactions(sorted);
     } catch (error) {
       console.error("Failed to load transactions:", error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [walletAddress]);
 
   useEffect(() => {
     // Fetch wallet address when connected
     if (isConnected) {
       getChangeAddress()
         .then((address) => setWalletAddress(address))
-        .catch((error) => console.error("Failed to get wallet address:", error));
+        .catch((error) => {
+          console.error("Failed to get wallet address:", error);
+          setLoading(false);
+        });
     } else {
       setWalletAddress("");
     }
@@ -63,13 +67,18 @@ export default function TransactionHistory() {
       setTransactions([]);
       return;
     }
+    // Wait for the wallet address so only its records are loaded
+    if (!walletAddress) {
+      setLoading(true);
+      return;
+    }
 
     const init = async () => {
       await initializeTransactionSync();
       await loadTransactions();
     };
     init();
-  }, [isConnected, loadTransactions]);
+  }, [isConnected, walletAddress, loadTransactions]);
 
   const filteredTransactions = transactions
     .filter((tx) => filter === "all" || tx.status === filter)
@@ -92,10 +101,10 @@ export default function TransactionHistory() {
   const endIndex = startIndex + PAGE_SIZE;
   const paginatedTransactions = filteredTransactions.slice(startIndex, endIndex);
 
-  // Reset to page 1 when filter changes
+  // Reset to page 1 when the filter or wallet changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, typeFilter]);
+  }, [filter, typeFilter, walletAddress]);
 
   const handleExportCSV = () => {
     exportTransactionsToCSV(filteredTransactions);

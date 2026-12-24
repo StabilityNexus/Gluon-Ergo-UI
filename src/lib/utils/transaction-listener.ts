@@ -8,6 +8,7 @@ export interface TransactionState {
   txHash: string;
   timestamp: number;
   actionType: ActionType;
+  address?: string; // wallet change address that made the swap
   preTransactionState: WalletState;
   expectedChanges: ExpectedChanges;
   isConfirmed: boolean;
@@ -60,12 +61,13 @@ export class TransactionListener {
   /**
    * Save transaction data to localStorage after submission
    */
-  saveUpTransaction(txHash: string, actionType: ActionType, preTransactionState: WalletState, expectedChanges: ExpectedChanges): void {
+  saveUpTransaction(txHash: string, actionType: ActionType, preTransactionState: WalletState, expectedChanges: ExpectedChanges, address?: string): void {
     try {
       const transactionState: TransactionState = {
         txHash,
         timestamp: Date.now(),
         actionType,
+        address,
         preTransactionState,
         expectedChanges,
         isConfirmed: false,

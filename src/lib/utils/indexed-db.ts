@@ -17,6 +17,7 @@ export interface TransactionRecord {
   blockHeight?: number;
   actionType: ActionType;
   status: "pending" | "confirmed" | "failed" | "timeout";
+  address?: string; // wallet change address that made the swap; missing on records saved before it was stored
 
   // Balance changes
   preState: {
@@ -80,6 +81,13 @@ export const normalizeActionType = (actionType: string): ActionType | null => {
 
   return null;
 };
+
+/**
+ * Keeps the records that belong to the given wallet address.
+ * Records saved before the address was stored cannot be attributed, so they stay visible.
+ */
+export const filterTransactionsByAddress = (records: TransactionRecord[], address: string): TransactionRecord[] =>
+  records.filter((record) => !record.address || record.address === address);
 
 export class IndexedDBService {
   private db: IDBDatabase | null = null;
@@ -485,6 +493,7 @@ export class IndexedDBService {
           timestamp: oldTx.timestamp,
           actionType: normalizedActionType,
           status: oldTx.isConfirmed ? "confirmed" : oldTx.isWalletUpdated ? "confirmed" : "pending",
+          address: oldTx.address,
           preState: oldTx.preTransactionState,
           expectedChanges: oldTx.expectedChanges,
           confirmationHeight: oldTx.confirmationHeight,
