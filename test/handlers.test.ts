@@ -172,6 +172,7 @@ describe("Swap Handlers", () => {
     actionType: ActionType;
     preState: WalletState;
     expectedChanges: ExpectedChanges;
+    address?: string;
   }
 
   function createMockWallet(overrides: Partial<WalletOperations> = {}): WalletOperations {
@@ -191,16 +192,11 @@ describe("Swap Handlers", () => {
     return {
       savedCalls,
       listener: {
-        saveUpTransaction: (
-          txHash: string,
-          actionType: ActionType,
-          preState: WalletState,
-          expectedChanges: ExpectedChanges
-        ) => {
+        saveUpTransaction: (txHash: string, actionType: ActionType, preState: WalletState, expectedChanges: ExpectedChanges, address?: string) => {
           if (options?.throwOnSave) {
             throw new Error("Simulated storage error in saveUpTransaction");
           }
-          savedCalls.push({ txHash, actionType, preState, expectedChanges });
+          savedCalls.push({ txHash, actionType, preState, expectedChanges, address });
         },
       },
     };
@@ -273,6 +269,7 @@ describe("Swap Handlers", () => {
       expect(savedCalls[0].txHash).toBe("tx-fission-success");
       expect(savedCalls[0].actionType).toBe("fission");
       expect(savedCalls[0].preState).toBe(dummyPreState);
+      expect(savedCalls[0].address).toBe(dummyAddress);
       expect(savedCalls[0].expectedChanges).toEqual({
         erg: "-1000000000",
         gau: "666666666",
@@ -444,6 +441,7 @@ describe("Swap Handlers", () => {
       expect(savedCalls[0].txHash).toBe("tx-fusion-success");
       expect(savedCalls[0].actionType).toBe("fusion");
       expect(savedCalls[0].preState).toBe(dummyPreState);
+      expect(savedCalls[0].address).toBe(dummyAddress);
       expect(savedCalls[0].expectedChanges.erg).toBe("2000000000");
       expect(BigInt(savedCalls[0].expectedChanges.gau)).toBeLessThan(0n);
       expect(BigInt(savedCalls[0].expectedChanges.gauc)).toBeLessThan(0n);
@@ -527,6 +525,7 @@ describe("Swap Handlers", () => {
       expect(savedCalls[0].txHash).toBe("tx-transmute-to-peg");
       expect(savedCalls[0].actionType).toBe("transmute-to-gold");
       expect(savedCalls[0].preState).toBe(dummyPreState);
+      expect(savedCalls[0].address).toBe(dummyAddress);
       expect(savedCalls[0].expectedChanges.erg).toBe("0");
       expect(BigInt(savedCalls[0].expectedChanges.gau)).toBeGreaterThan(0n);
       expect(BigInt(savedCalls[0].expectedChanges.gauc)).toBeLessThan(0n);
@@ -558,6 +557,7 @@ describe("Swap Handlers", () => {
       expect(savedCalls[0].txHash).toBe("tx-transmute-from-peg");
       expect(savedCalls[0].actionType).toBe("transmute-from-gold");
       expect(savedCalls[0].preState).toBe(dummyPreState);
+      expect(savedCalls[0].address).toBe(dummyAddress);
       expect(savedCalls[0].expectedChanges.erg).toBe("0");
       expect(BigInt(savedCalls[0].expectedChanges.gau)).toBeLessThan(0n);
       expect(BigInt(savedCalls[0].expectedChanges.gauc)).toBeGreaterThan(0n);

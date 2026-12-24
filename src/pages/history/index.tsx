@@ -3,8 +3,8 @@
  * Displays complete transaction history with filtering
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { getDBInstance, TransactionRecord } from "@/lib/utils/indexed-db";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { filterTransactionsByAddress, getDBInstance, TransactionRecord } from "@/lib/utils/indexed-db";
 import { TransactionCard } from "@/lib/components/blocks/TransactionCard";
 import { initializeTransactionSync } from "@/lib/utils/transaction-sync";
 import { exportTransactionsToCSV, exportTransactionsToJSON } from "@/lib/utils/export-utils";
@@ -19,57 +19,93 @@ import { ACTION_TYPES } from "@/lib/constants/token";
 const PAGE_SIZE = 20; // Number of transactions per page
 
 export default function TransactionHistory() {
-  const { isConnected, getChangeAddress } = useErgo();
+  const { isConnected, walletOps } = useErgo();
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<TransactionRecord["status"] | "all">("all");
   const [typeFilter, setTypeFilter] = useState<TransactionRecord["actionType"] | "all">("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [walletAddress, setWalletAddress] = useState<string>("");
+  const [addressRequest, setAddressRequest] = useState(0); // bumped by Refresh to retry a failed address lookup
+  const syncRef = useRef<Promise<void> | null>(null);
   const filterButtonHoverClass = "hover:bg-[color-mix(in_oklab,hsl(var(--background))_93%,hsl(var(--primary))_7%)] hover:text-[hsl(var(--button-hover-foreground))] transition-colors";
 
   const loadTransactions = useCallback(async () => {
+    if (!walletAddress) return;
     setLoading(true);
     try {
       const db = getDBInstance();
       await db.init();
 
       const allTx = await db.getAllTransactions();
-      // Sort by timestamp descending (newest first)
-      const sorted = allTx.sort((a, b) => b.timestamp - a.timestamp);
+      // Show only this wallet's records, newest first
+      const sorted = filterTransactionsByAddress(allTx, walletAddress).sort((a, b) => b.timestamp - a.timestamp);
       setTransactions(sorted);
     } catch (error) {
       console.error("Failed to load transactions:", error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [walletAddress]);
 
   useEffect(() => {
     // Fetch wallet address when connected
-    if (isConnected) {
-      getChangeAddress()
-        .then((address) => setWalletAddress(address))
-        .catch((error) => console.error("Failed to get wallet address:", error));
-    } else {
+    if (!isConnected) {
       setWalletAddress("");
+      return;
     }
-  }, [isConnected, getChangeAddress]);
+    let cancelled = false;
+    // Wait a tick: ErgoProvider marks walletOps as connected in its own effect, which runs after this one
+    Promise.resolve()
+      .then(() => walletOps.getChangeAddress())
+      .then((address) => {
+        if (!cancelled) setWalletAddress(address);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Failed to get wallet address:", error);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isConnected, walletOps, addressRequest]);
 
   useEffect(() => {
-    // Initialize sync and load transactions only when wallet is connected
+    // Start syncing as soon as the wallet is connected, without waiting for the address
     if (!isConnected) {
+      syncRef.current = null;
       setLoading(false);
       setTransactions([]);
       return;
     }
+    // Keep the spinner until the address is known and its records are loaded
+    setLoading(true);
+    syncRef.current = initializeTransactionSync().catch((error) => console.error("Failed to start transaction sync:", error));
+  }, [isConnected]);
+
+  useEffect(() => {
+    // Wait for the wallet address so only its records are loaded
+    if (!isConnected || !walletAddress) return;
 
     const init = async () => {
-      await initializeTransactionSync();
+      await syncRef.current;
       await loadTransactions();
     };
     init();
-  }, [isConnected, loadTransactions]);
+  }, [isConnected, walletAddress, loadTransactions]);
+
+  const handleRefresh = () => {
+    if (walletAddress) {
+      loadTransactions();
+      return;
+    }
+    // No address yet (the lookup failed): retry it, the list loads once it resolves
+    if (isConnected) {
+      setLoading(true);
+      setAddressRequest((n) => n + 1);
+    }
+  };
 
   const filteredTransactions = transactions
     .filter((tx) => filter === "all" || tx.status === filter)
@@ -92,10 +128,10 @@ export default function TransactionHistory() {
   const endIndex = startIndex + PAGE_SIZE;
   const paginatedTransactions = filteredTransactions.slice(startIndex, endIndex);
 
-  // Reset to page 1 when filter changes
+  // Reset to page 1 when the filter or wallet changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, typeFilter]);
+  }, [filter, typeFilter, walletAddress]);
 
   const handleExportCSV = () => {
     exportTransactionsToCSV(filteredTransactions);
@@ -123,7 +159,7 @@ export default function TransactionHistory() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={loadTransactions}>
+              <Button variant="outline" size="sm" onClick={handleRefresh}>
                 <RefreshCw className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">Refresh</span>
               </Button>

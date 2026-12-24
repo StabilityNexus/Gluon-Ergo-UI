@@ -103,7 +103,7 @@ export async function handleFissionSwap({
   // 7. Record transaction in transaction listener
   try {
     const expectedChanges = buildExpectedChanges(ACTION_TYPES.FISSION, quote);
-    listener.saveUpTransaction(txHash, ACTION_TYPES.FISSION, preState, expectedChanges);
+    listener.saveUpTransaction(txHash, ACTION_TYPES.FISSION, preState, expectedChanges, changeAddress);
   } catch (err: unknown) {
     console.error("Failed to record swap in transaction listener:", err);
   }
