@@ -4,6 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { createEip12Wallet } from "@/lib/utils/eip12-wallet";
 import { getDBInstance, recordsForWallet, TransactionRecord } from "@/lib/utils/indexed-db";
 import { TransactionCard } from "@/lib/components/blocks/TransactionCard";
 import { initializeTransactionSync } from "@/lib/utils/transaction-sync";
@@ -19,12 +20,13 @@ import { ACTION_TYPES } from "@/lib/constants/token";
 const PAGE_SIZE = 20; // Number of transactions per page
 
 export default function TransactionHistory() {
-  const { isConnected, getChangeAddress } = useErgo();
+  const { isConnected } = useErgo();
   const [allTransactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<TransactionRecord["status"] | "all">("all");
   const [typeFilter, setTypeFilter] = useState<TransactionRecord["actionType"] | "all">("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [addressRequest, setAddressRequest] = useState(0);
   const [walletAddress, setWalletAddress] = useState<string>("");
   const filterButtonHoverClass = "hover:bg-[color-mix(in_oklab,hsl(var(--background))_93%,hsl(var(--primary))_7%)] hover:text-[hsl(var(--button-hover-foreground))] transition-colors";
 
@@ -47,14 +49,22 @@ export default function TransactionHistory() {
 
   useEffect(() => {
     // Fetch wallet address when connected
-    if (isConnected) {
-      getChangeAddress()
-        .then((address) => setWalletAddress(address))
-        .catch((error) => console.error("Failed to get wallet address:", error));
-    } else {
-      setWalletAddress("");
-    }
-  }, [isConnected, getChangeAddress]);
+    setWalletAddress("");
+    if (!isConnected) return;
+
+    // A slow answer from an earlier connection must not replace the current address.
+    let stale = false;
+    // Ask whichever EIP-12 wallet is active, as the swap handlers do.
+    createEip12Wallet(() => window.ergo)
+      .getChangeAddress()
+      .then((address) => {
+        if (!stale) setWalletAddress(address);
+      })
+      .catch((error) => console.error("Failed to get wallet address:", error));
+    return () => {
+      stale = true;
+    };
+  }, [isConnected, addressRequest]);
 
   useEffect(() => {
     // Initialize sync and load transactions only when wallet is connected
@@ -97,7 +107,7 @@ export default function TransactionHistory() {
   // Reset to page 1 when filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, typeFilter]);
+  }, [filter, typeFilter, walletAddress]);
 
   const handleExportCSV = () => {
     exportTransactionsToCSV(filteredTransactions);
@@ -125,7 +135,10 @@ export default function TransactionHistory() {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={loadTransactions}>
+              <Button variant="outline" size="sm" onClick={() => {
+                  setAddressRequest((n) => n + 1);
+                  loadTransactions();
+                }}>
                 <RefreshCw className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">Refresh</span>
               </Button>
@@ -185,7 +198,8 @@ export default function TransactionHistory() {
               <Wallet className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
               <p className="mb-4 text-lg font-medium">Connect your wallet to view transaction history</p>
               <p className="mb-6 text-sm text-muted-foreground">
-                Your transaction history is kept in this browser for each wallet.
+                Your transaction history is kept in this browser for each wallet. Older records, saved without an
+                address, are shown to every wallet.
                 <br />
                 Connect to see your past transactions.
               </p>
