@@ -28,6 +28,7 @@ export default function TransactionHistory() {
   const [currentPage, setCurrentPage] = useState(1);
   const [addressRequest, setAddressRequest] = useState(0);
   const [walletAddress, setWalletAddress] = useState<string>("");
+  const [addressPending, setAddressPending] = useState(false);
   const filterButtonHoverClass = "hover:bg-[color-mix(in_oklab,hsl(var(--background))_93%,hsl(var(--primary))_7%)] hover:text-[hsl(var(--button-hover-foreground))] transition-colors";
 
   const loadTransactions = useCallback(async () => {
@@ -50,6 +51,7 @@ export default function TransactionHistory() {
   useEffect(() => {
     // Fetch wallet address when connected
     setWalletAddress("");
+    setAddressPending(isConnected);
     if (!isConnected) return;
 
     // A slow answer from an earlier connection must not replace the current address.
@@ -60,7 +62,10 @@ export default function TransactionHistory() {
       .then((address) => {
         if (!stale) setWalletAddress(address);
       })
-      .catch((error) => console.error("Failed to get wallet address:", error));
+      .catch((error) => console.error("Failed to get wallet address:", error))
+      .finally(() => {
+        if (!stale) setAddressPending(false);
+      });
     return () => {
       stale = true;
     };
@@ -142,11 +147,11 @@ export default function TransactionHistory() {
                 <RefreshCw className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">Refresh</span>
               </Button>
-              <Button variant="outline" size="sm" onClick={handleExportCSV}>
+              <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!walletAddress}>
                 <Download className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">CSV</span>
               </Button>
-              <Button variant="outline" size="sm" onClick={handleExportJSON}>
+              <Button variant="outline" size="sm" onClick={handleExportJSON} disabled={!walletAddress}>
                 <Download className="h-4 w-4 md:mr-2" />
                 <span className="hidden md:inline">JSON</span>
               </Button>
@@ -205,7 +210,7 @@ export default function TransactionHistory() {
               </p>
               <WalletConnector />
             </div>
-          ) : loading ? (
+          ) : loading || addressPending ? (
             <div className="py-12 text-center">
               <RefreshCw className="mx-auto mb-4 h-8 w-8 animate-spin" />
               <p className="text-muted-foreground">Loading transactions...</p>
