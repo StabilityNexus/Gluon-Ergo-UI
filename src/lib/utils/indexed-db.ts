@@ -16,6 +16,7 @@ export interface TransactionRecord {
   timestamp: number;
   blockHeight?: number;
   actionType: ActionType;
+  walletAddress?: string; // missing on records saved before it was tracked
   status: "pending" | "confirmed" | "failed" | "timeout";
 
   // Balance changes
@@ -80,6 +81,10 @@ export const normalizeActionType = (actionType: string): ActionType | null => {
 
   return null;
 };
+
+/** Records of one wallet, plus older ones that were saved without an address. */
+export const recordsForWallet = (records: TransactionRecord[], walletAddress: string): TransactionRecord[] =>
+  records.filter((tx) => !tx.walletAddress || tx.walletAddress === walletAddress);
 
 export class IndexedDBService {
   private db: IDBDatabase | null = null;
@@ -484,6 +489,7 @@ export class IndexedDBService {
           id: txHash,
           timestamp: oldTx.timestamp,
           actionType: normalizedActionType,
+          walletAddress: oldTx.walletAddress,
           status: oldTx.isConfirmed ? "confirmed" : oldTx.isWalletUpdated ? "confirmed" : "pending",
           preState: oldTx.preTransactionState,
           expectedChanges: oldTx.expectedChanges,
